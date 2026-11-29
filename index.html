@@ -575,7 +575,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
         + `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${imdbScore}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`;
       const meta = [f.year, f.min ? `${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
       // short films are hard to find: offer a web search for the film itself
-      const gq = f.short ? [...new Set([f.zh, f.en || f.orig].filter(Boolean))].map((t) => `"${t}"`).join(' OR ') + ` ${f.year || ''} 短片 short film` : '';
+      const gq = f.short ? [...new Set([f.zh, f.en || f.orig].filter(Boolean))].map((t) => `"${t}"`).join(' OR ') + ` ${f.year || ''} 短片 在线播放` : '';
       const others = (memberOf.get(f.id) || []).filter((x) => x.l !== l);
       const also = others.slice(0, 4).map((x) => `${esc(x.l.name)}${x.l.tone === 'award' ? '' : ` 第 ${x.rank} 名`}`).join('、') + (others.length > 4 ? ` 等 ${others.length} 个榜单` : '');
       const chips = sources().map((s) => {
