@@ -114,6 +114,8 @@ a { color: inherit; }
 .tabs button[aria-pressed="true"] { background: var(--tint); color: var(--deep); font-weight: 700; }
 .finder { display: flex; gap: 8px; }
 .finder { flex-wrap: wrap; }
+.reads { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rd-l { font-size: 12px; color: var(--muted); min-width: 3em; }
 .only-src { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 10px; padding: 8px 10px; white-space: nowrap; cursor: pointer; }
 .only-src input { width: 16px; height: 16px; accent-color: var(--acc); }
 .finder select, .finder input { border: 0; background: var(--soft); border-radius: 10px; padding: 8px 10px; min-width: 0; }
@@ -285,8 +287,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     </div>
     <div class="finder">
       <select id="sort" aria-label="排序方式"></select>
-      <label class="only-src" id="has-src-wrap"><input type="checkbox" id="has-src"> 只看有播放源的</label>
-      <select id="kind-filter" aria-label="虚构或非虚构" hidden></select>
+      <select id="src-filter" aria-label="按来源筛选"></select>
       <select id="genre-filter" aria-label="按题材筛选" hidden></select>
       <input id="q" type="search" placeholder="搜片名、导演、演员、类型" aria-label="搜索">
     </div>
@@ -359,7 +360,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
 
   // marks: { filmId: 'seen' | 'want' }; avail: { filmId: { sourceId: { a: 1 | 0, u: url } } }
   let state = { marks: {}, avail: {}, sources: DEFAULT_SOURCES.map((s) => ({ ...s })), srcVer: SRC_VER, list: '', section: 'movie' };
-  let ui = { filter: 'todo', sort: '', hasSrc: false, q: '', kind: '', genre: '' }; // a list opens on what is still unseen
+  let ui = { filter: 'todo', sort: '', src: '', q: '', kind: '', genre: '' }; // a list opens on what is still unseen
   let lists = [], listById = new Map(), memberOf = new Map(), loaded = false;
   let films = [], meta = {}, byId = new Map(), openId = null;
 
@@ -397,14 +398,16 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function store() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   function save() { store(); touch(); ghTouch(); }
 
-  const READERS = [['weread', '微信读书'], ['doubanread', '豆瓣阅读'], ['dedao', '得到电子书'], ['dedaoAudio', '得到听书'], ['fanshu', '帆书讲书']]; // shown only where a page for the book itself is known
+  const READERS = [['weread', '微信读书', 'e'], ['doubanread', '豆瓣阅读', 'e'], ['dedao', '得到电子书', 'e'], ['dedaoAudio', '得到听书', 'a'], ['fanshu', '帆书讲书', 'a']]; // e: the book itself, a: an audio talk about it
+  const bookHas = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
+  const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv] };
   const cur = () => listById.get(state.list);
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
   const GLYPH = { db: '豆', im: 'IMDb', boxoffice: '票', 'db-comedy': '喜', 'db-scifi': '科', 'db-mystery': '悬', 'db-romance': '爱', 'db-anim': '动', 'db-doc': '纪',
     'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书' };
   function go(id) {
-    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
+    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
     render();
@@ -449,7 +452,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       if (ui.filter === 'want' && m !== 'want') return false;
       if (ui.filter === 'todo' && m === 'seen') return false;
       if ((ui.filter === 'hide') !== (m === 'hide')) return false;
-      if (ui.hasSrc && !book && !sources().some((s) => srcInfo(f, s).has)) return false;
+      if (ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
       if (ui.kind && f.kind !== ui.kind) return false;
       if (ui.genre && !(f.tags || []).includes(ui.genre)) return false;
       if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
@@ -509,23 +512,27 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     so.hidden = book;
     so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(SORTS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     so.value = ui.sort;
-    $('#has-src-wrap').hidden = book;
-    $('#has-src').checked = !!ui.hasSrc;
-    // book lists: fiction / non-fiction and subject, each option counting what the other choice leaves
-    const KIND = { F: '虚构', N: '非虚构' };
-    const ks = $('#kind-filter'), gs = $('#genre-filter');
-    ks.hidden = gs.hidden = !book;
+    // source filter: any source, or one in particular; each option shows how many items of this list it keeps
+    const all = l.items.map((r) => byId.get(r.f)).filter(Boolean);
+    const ss = $('#src-filter');
+    const srcOpts = book
+      ? [['any', '有电子书或听书'], ['ebook', '有电子书'], ['audio', '有听书'], ...READERS.map((r) => [r[0], r[1]])]
+      : [['any', '有任意播放源'], ...sources().map((x) => [x.id, x.name])];
+    const has = book ? bookHas : filmHas;
+    const counted = srcOpts.map(([k, n]) => [k, n, all.filter((f) => has(f, k)).length]).filter(([k, , c]) => c > 0 || k === ui.src);
+    if (!counted.some(([k]) => k === ui.src)) ui.src = '';
+    ss.innerHTML = `<option value="">${book ? '来源不限' : '播放源不限'}</option>` + counted.map(([k, n, c]) => `<option value="${esc(k)}">${esc(n)}（${c}）</option>`).join('');
+    ss.value = ui.src;
+    // book lists: one subject menu that starts with fiction / non-fiction
+    const gs = $('#genre-filter');
+    gs.hidden = !book;
     if (book) {
-      const all = l.items.map((r) => byId.get(r.f)).filter(Boolean);
-      const inGenre = all.filter((f) => !ui.genre || (f.tags || []).includes(ui.genre));
-      const inKind = all.filter((f) => !ui.kind || f.kind === ui.kind);
-      ks.innerHTML = `<option value="">虚构 + 非虚构</option>` + Object.entries(KIND).map(([k, n]) => `<option value="${k}">${n}（${inGenre.filter((f) => f.kind === k).length}）</option>`).join('');
-      const count = new Map();
-      for (const f of inKind) for (const t of f.tags || []) count.set(t, (count.get(t) || 0) + 1);
       const allTags = new Map();
       for (const f of all) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
-      gs.innerHTML = `<option value="">全部题材</option>` + [...allTags.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => `<option value="${esc(t)}">${esc(t)}（${count.get(t) || 0}）</option>`).join('');
-      ks.value = ui.kind; gs.value = ui.genre;
+      gs.innerHTML = `<option value="">全部题材</option>`
+        + [['F', '虚构'], ['N', '非虚构']].map(([k, n]) => `<option value="k:${k}">${n}（${all.filter((f) => f.kind === k).length}）</option>`).join('')
+        + [...allTags.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `<option value="g:${esc(t)}">${esc(t)}（${c}）</option>`).join('');
+      gs.value = ui.kind ? 'k:' + ui.kind : ui.genre ? 'g:' + ui.genre : '';
     }
 
     const p = progress(l);
@@ -571,9 +578,10 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           </div>
         </div>
         <div class="card-foot">
-          <span class="chips">
-            ${READERS.map(([k, name]) => (f.read && safeUrl(f.read[k]) ? `<a class="chip has" href="${esc(f.read[k])}" target="_blank" rel="noopener">▶ ${name}</a>` : '')).join('')}
-          </span>${acts}
+          <span class="reads">${[['e', '电子书'], ['a', '听书']].map(([type, label]) => {
+            const links = READERS.filter((r) => r[2] === type && f.read && safeUrl(f.read[r[0]])).map((r) => `<a class="chip has" href="${esc(f.read[r[0]])}" target="_blank" rel="noopener">▶ ${r[1]}</a>`).join('');
+            return links ? `<span class="chips"><span class="rd-l">${label}</span>${links}</span>` : '';
+          }).join('')}</span>${acts}
         </div>
       </li>`;
       }
@@ -701,17 +709,16 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     if (b) { ui.filter = b.dataset.f; render(); }
   });
   $('#sort').addEventListener('change', (e) => { ui.sort = e.target.value; render(); });
-  $('#has-src').addEventListener('change', (e) => { ui.hasSrc = e.target.checked; render(); });
+  $('#src-filter').addEventListener('change', (e) => { ui.src = e.target.value; render(); });
   $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
-  $('#kind-filter').addEventListener('change', (e) => { ui.kind = e.target.value; render(); });
-  $('#genre-filter').addEventListener('change', (e) => { ui.genre = e.target.value; render(); });
+  $('#genre-filter').addEventListener('change', (e) => { const v = e.target.value; ui.kind = v.startsWith('k:') ? v.slice(2) : ''; ui.genre = v.startsWith('g:') ? v.slice(2) : ''; render(); });
 
   $('#wall').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
   $('#wall').addEventListener('click', (e) => {
     const tag = e.target.closest('.tag');
     if (tag) { // tapping a tag filters by it; tapping the active one clears it
-      if (tag.dataset.kind) ui.kind = ui.kind === tag.dataset.kind ? '' : tag.dataset.kind;
-      else ui.genre = ui.genre === tag.dataset.genre ? '' : tag.dataset.genre;
+      if (tag.dataset.kind) { ui.kind = ui.kind === tag.dataset.kind ? '' : tag.dataset.kind; ui.genre = ''; }
+      else { ui.genre = ui.genre === tag.dataset.genre ? '' : tag.dataset.genre; ui.kind = ''; }
       render(); window.scrollTo(0, 0); return;
     }
     const li = e.target.closest('.tile');
