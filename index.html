@@ -414,7 +414,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   };
   function go(id) {
     const to = listById.get(id); if (to) state.section = to.kind === 'book' ? 'book' : 'movie';
-    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
+    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
     render();
@@ -461,6 +461,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       if ((ui.filter === 'hide') !== (m === 'hide')) return false;
       if (ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
       if (ui.kind && f.kind !== ui.kind) return false;
+      if (ui.origin && f.origin !== ui.origin) return false;
       if (ui.genre && !(f.tags || []).includes(ui.genre)) return false;
       if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${f.authorEn || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
       return true;
@@ -537,13 +538,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const allTags = new Map();
       for (const f of all) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
       gs.innerHTML = `<option value="">全部题材</option>`
+        + [['C', '中国'], ['W', '外国']].map(([k, n]) => [k, n, all.filter((f) => f.origin === k).length]).filter((x, i, arr) => arr.every((y) => y[2])).map(([k, n, c]) => `<option value="o:${k}">${n}（${c}）</option>`).join('')
         + [['F', '虚构'], ['N', '非虚构']].map(([k, n]) => `<option value="k:${k}">${n}（${all.filter((f) => f.kind === k).length}）</option>`).join('')
         + [...allTags.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `<option value="g:${esc(t)}">${esc(t)}（${c}）</option>`).join('');
-      gs.value = ui.kind ? 'k:' + ui.kind : ui.genre ? 'g:' + ui.genre : '';
+      gs.value = ui.origin ? 'o:' + ui.origin : ui.kind ? 'k:' + ui.kind : ui.genre ? 'g:' + ui.genre : '';
     }
 
     const p = progress(l);
-    const sub = book && (ui.kind || ui.genre) ? l.items.filter((r) => { const f = byId.get(r.f); return f && (!ui.kind || f.kind === ui.kind) && (!ui.genre || (f.tags || []).includes(ui.genre)); }) : null;
+    const sub = book && (ui.kind || ui.genre || ui.origin) ? l.items.filter((r) => { const f = byId.get(r.f); return f && (!ui.kind || f.kind === ui.kind) && (!ui.origin || f.origin === ui.origin) && (!ui.genre || (f.tags || []).includes(ui.genre)); }) : null;
     const ps = sub ? progress({ items: sub }) : p;
     $('#n-seen').textContent = p.seen;
     $('#n-all').textContent = p.total;
@@ -720,14 +722,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   $('#sort').addEventListener('change', (e) => { ui.sort = e.target.value; render(); });
   $('#src-filter').addEventListener('change', (e) => { ui.src = e.target.value; render(); });
   $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
-  $('#genre-filter').addEventListener('change', (e) => { const v = e.target.value; ui.kind = v.startsWith('k:') ? v.slice(2) : ''; ui.genre = v.startsWith('g:') ? v.slice(2) : ''; render(); });
+  $('#genre-filter').addEventListener('change', (e) => { const v = e.target.value; ui.kind = v.startsWith('k:') ? v.slice(2) : ''; ui.genre = v.startsWith('g:') ? v.slice(2) : ''; ui.origin = v.startsWith('o:') ? v.slice(2) : ''; render(); });
 
   $('#wall').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
   $('#wall').addEventListener('click', (e) => {
     const tag = e.target.closest('.tag');
     if (tag) { // tapping a tag filters by it; tapping the active one clears it
-      if (tag.dataset.kind) { ui.kind = ui.kind === tag.dataset.kind ? '' : tag.dataset.kind; ui.genre = ''; }
-      else { ui.genre = ui.genre === tag.dataset.genre ? '' : tag.dataset.genre; ui.kind = ''; }
+      if (tag.dataset.kind) { ui.kind = ui.kind === tag.dataset.kind ? '' : tag.dataset.kind; ui.genre = ''; ui.origin = ''; }
+      else { ui.genre = ui.genre === tag.dataset.genre ? '' : tag.dataset.genre; ui.kind = ''; ui.origin = ''; }
       render(); window.scrollTo(0, 0); return;
     }
     const li = e.target.closest('.tile');
