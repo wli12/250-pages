@@ -156,6 +156,7 @@ main.inner { padding-block: 14px 56px; display: flex; flex-direction: column; ga
 .rate small { font-weight: 400; color: var(--muted); font-size: 12px; }
 .meta { font-size: 13px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .quote { font-size: 14px; color: var(--ink); opacity: .85; overflow-wrap: anywhere; }
+.intro { font-size: 13.5px; line-height: 1.55; color: var(--ink); opacity: .8; overflow-wrap: anywhere; }
 .card-foot { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .chip {
@@ -398,7 +399,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function store() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   function save() { store(); touch(); ghTouch(); }
 
-  const READERS = [['weread', '微信读书', 'e'], ['doubanread', '豆瓣阅读', 'e'], ['dedao', '得到电子书', 'e'], ['dedaoAudio', '得到听书', 'a'], ['fanshu', '帆书讲书', 'a']]; // e: the book itself, a: an audio talk about it
+  const READERS = [['weread', '微信读书', 'e', '微信'], ['doubanread', '豆瓣阅读', 'e', '豆瓣'], ['dedao', '得到电子书', 'e', '得到'], ['dedaoAudio', '得到听书', 'a', '得到'], ['fanshu', '帆书讲书', 'a', '帆书']]; // e: the book itself, a: an audio talk about it
   const bookHas = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv] };
@@ -582,11 +583,12 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
             ${bookAlso(f, l)}
             ${f.kind ? `<div class="tags"><button type="button" class="tag kind" data-kind="${f.kind}">${f.kind === 'F' ? '虚构' : '非虚构'}</button>${(f.tags || []).map((t) => `<button type="button" class="tag" data-genre="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
             ${quote}
+            ${f.intro ? `<div class="intro">${esc(f.intro)}</div>` : ''}
           </div>
         </div>
         <div class="card-foot">
           <span class="reads">${[['e', '电子书'], ['a', '听书']].map(([type, label]) => {
-            const links = READERS.filter((r) => r[2] === type && f.read && safeUrl(f.read[r[0]])).map((r) => `<a class="chip has" href="${esc(f.read[r[0]])}" target="_blank" rel="noopener">▶ ${r[1]}</a>`).join('');
+            const links = READERS.filter((r) => r[2] === type && f.read && safeUrl(f.read[r[0]])).map((r) => `<a class="chip has" href="${esc(f.read[r[0]])}" target="_blank" rel="noopener" title="${r[1]}">▶ ${r[3]}</a>`).join('');
             return links ? `<span class="chips"><span class="rd-l">${label}</span>${links}</span>` : '';
           }).join('')}</span>${acts}
         </div>
