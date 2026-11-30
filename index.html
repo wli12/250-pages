@@ -278,12 +278,13 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   <div class="inner">
     <div class="tabs" role="group" aria-label="标记状态" id="status">
       <button type="button" data-f="todo" aria-pressed="true">未看</button>
-      <button type="button" data-f="all" aria-pressed="false">全部</button>
-      <button type="button" data-f="seen" aria-pressed="false">已看</button>
       <button type="button" data-f="want" aria-pressed="false">想看</button>
+      <button type="button" data-f="seen" aria-pressed="false">已看</button>
+      <button type="button" data-f="all" aria-pressed="false">全部</button>
       <button type="button" data-f="hide" aria-pressed="false" hidden>隐藏</button>
     </div>
     <div class="finder">
+      <select id="sort" aria-label="排序方式"></select>
       <label class="only-src" id="has-src-wrap"><input type="checkbox" id="has-src"> 只看有播放源的</label>
       <select id="kind-filter" aria-label="虚构或非虚构" hidden></select>
       <select id="genre-filter" aria-label="按题材筛选" hidden></select>
@@ -358,7 +359,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
 
   // marks: { filmId: 'seen' | 'want' }; avail: { filmId: { sourceId: { a: 1 | 0, u: url } } }
   let state = { marks: {}, avail: {}, sources: DEFAULT_SOURCES.map((s) => ({ ...s })), srcVer: SRC_VER, list: '', section: 'movie' };
-  let ui = { filter: 'todo', hasSrc: false, q: '', kind: '', genre: '' }; // a list opens on what is still unseen
+  let ui = { filter: 'todo', sort: '', hasSrc: false, q: '', kind: '', genre: '' }; // a list opens on what is still unseen
   let lists = [], listById = new Map(), memberOf = new Map(), loaded = false;
   let films = [], meta = {}, byId = new Map(), openId = null;
 
@@ -397,12 +398,13 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function save() { store(); touch(); ghTouch(); }
 
   const READERS = [['weread', '微信读书'], ['doubanread', '豆瓣阅读'], ['dedao', '得到电子书'], ['dedaoAudio', '得到听书'], ['fanshu', '帆书讲书']]; // shown only where a page for the book itself is known
+  const SORTS = { imdb: ['IMDb 评分从高到低', (f) => f.is], votes: ['IMDb 评分人数从多到少', (f) => f.iv], douban: ['豆瓣评分从高到低', (f) => f.ds], dvotes: ['豆瓣评分人数从多到少', (f) => f.votes], short: ['片长从短到长', (f) => (f.min ? -f.min : null)] };
   const cur = () => listById.get(state.list);
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
   const GLYPH = { db: '豆', im: 'IMDb', boxoffice: '票', 'db-comedy': '喜', 'db-scifi': '科', 'db-mystery': '悬', 'db-romance': '爱', 'db-anim': '动', 'db-doc': '纪',
     'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书' };
   function go(id) {
-    state.list = id; ui.filter = 'todo'; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
+    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
     render();
@@ -420,6 +422,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const shown = (s) => !gated.has(s.id) || unlocked;
   const sources = () => state.sources.filter(shown);
   const srcById = (sid) => sources().find((s) => s.id === sid);
+  const sc = (v) => Number(v).toFixed(1); // 7 reads as 7.0
   const fmtVotes = (n) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n));
   function setSrc(f, sid, patch) {
     const cur = { ...srcOf(f, sid), ...patch };
@@ -439,7 +442,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function visible() {
     const l = cur(), q = ui.q.trim().toLowerCase(), book = !!(l && l.kind === 'book');
     if (!l) return [];
-    return l.items.map((r) => ({ r, f: byId.get(r.f) })).filter(({ f }) => {
+    const rows = l.items.map((r) => ({ r, f: byId.get(r.f) })).filter(({ f }) => {
       if (!f) return false;
       const m = state.marks[f.id];
       if (ui.filter === 'seen' && m !== 'seen') return false;
@@ -452,6 +455,10 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
       return true;
     });
+    // the list's own order unless another is chosen; films missing the value go last, ties keep list order
+    const key = SORTS[ui.sort] && SORTS[ui.sort][1];
+    if (key && !book) rows.sort((a, b) => (key(b.f) ?? -1) - (key(a.f) ?? -1) || a.r.rank - b.r.rank);
+    return rows;
   }
 
   function progress(l) {
@@ -498,6 +505,10 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
     $('#q').placeholder = book ? '搜书名、作者' : '搜片名、导演、演员、类型';
 
+    const so = $('#sort');
+    so.hidden = book;
+    so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(SORTS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+    so.value = ui.sort;
     $('#has-src-wrap').hidden = book;
     $('#has-src').checked = !!ui.hasSrc;
     // book lists: fiction / non-fiction and subject, each option counting what the other choice leaves
@@ -538,7 +549,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     $('#wall').innerHTML = rows.map(({ f, r }) => {
       const m = state.marks[f.id];
       const score = r.score != null ? r.score : f.ds, brand = r.score != null ? l.brand : (f.ds != null ? '豆瓣' : '');
-      const rate = score != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, score * 10)}%"></i></span>${score}<small>${esc(brand)}${brand === '豆瓣' && f.votes ? ` · ${fmtVotes(f.votes)}人评价` : ''}</small>` : '';
+      const rate = score != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, score * 10)}%"></i></span>${sc(score)}<small>${esc(brand)}${brand === '豆瓣' && f.votes ? ` · ${fmtVotes(f.votes)}人评价` : ''}</small>` : '';
       const note = r.note ? `<span class="note">${esc(r.note)}</span>` : '';
       const quote = f.quote ? `<div class="quote">${esc(f.quote)}${/[。！？!?.…]$/.test(f.quote) ? '' : '。'}</div>` : '';
       const acts = `<span class="acts">
@@ -553,7 +564,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           <div class="info">
             <div class="name">${esc(f.zh)}</div>
             ${f.orig ? `<div class="orig">${esc(f.orig)}</div>` : ''}
-            <div class="rate">${f.ds != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, f.ds * 10)}%"></i></span>` : ''}<a class="ext" href="https://book.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣 <b>${f.ds}</b>${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a></div>
+            <div class="rate">${f.ds != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, f.ds * 10)}%"></i></span>` : ''}<a class="ext" href="https://book.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣 <b>${sc(f.ds)}</b>${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a></div>
             <div class="meta">${esc([f.author, f.pub, f.year].filter(Boolean).join(' / '))}</div>
             ${f.kind ? `<div class="tags"><button type="button" class="tag kind" data-kind="${f.kind}">${f.kind === 'F' ? '虚构' : '非虚构'}</button>${(f.tags || []).map((t) => `<button type="button" class="tag" data-genre="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
             ${quote}
@@ -571,8 +582,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const imdbScore = f.is != null ? f.is : (l.id === 'im' ? r.score : (f.imdb ? f.imdb.score : null));
       const star = l.id === 'im' ? r.score : (f.ds != null ? f.ds : imdbScore);
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
-        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${f.ds}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>` : '')
-        + `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${imdbScore}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`;
+        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>` : '')
+        + `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`;
       const meta = [f.year, f.min ? `${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
       // short films are hard to find: offer a web search for the film itself
       const gq = f.short ? [...new Set([f.zh, f.en || f.orig].filter(Boolean))].map((t) => `"${t}"`).join(' OR ') + ` ${f.year || ''} 短片 在线播放` : '';
@@ -612,9 +623,9 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     if (!f) return;
     const m = state.marks[f.id];
     const ranks = [];
-    if (f.did) ranks.push(`<a href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` · ${f.ds}` : ''} ↗</a>`);
+    if (f.did) ranks.push(`<a href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` · ${sc(f.ds)}` : ''} ↗</a>`);
     const imdbUrl = f.tt ? `https://www.imdb.com/title/${esc(f.tt)}/` : `https://www.imdb.com/find/?q=${encodeURIComponent(f.orig || f.zh)}`;
-    ranks.push(`<a href="${imdbUrl}" target="_blank" rel="noopener">IMDb${f.is != null ? ` · ${f.is}` : ''} ↗</a>`);
+    ranks.push(`<a href="${imdbUrl}" target="_blank" rel="noopener">IMDb${f.is != null ? ` · ${sc(f.is)}` : ''} ↗</a>`);
     const inLists = (memberOf.get(f.id) || []).map((x) => `${esc(x.l.name)}${x.l.tone === 'award' ? '' : ` #${x.rank}`}`).join(' · ');
     const sub = [f.orig, f.year, f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
     const srcs = sources().map((s) => {
@@ -689,6 +700,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const b = e.target.closest('button[data-f]');
     if (b) { ui.filter = b.dataset.f; render(); }
   });
+  $('#sort').addEventListener('change', (e) => { ui.sort = e.target.value; render(); });
   $('#has-src').addEventListener('change', (e) => { ui.hasSrc = e.target.checked; render(); });
   $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
   $('#kind-filter').addEventListener('change', (e) => { ui.kind = e.target.value; render(); });
