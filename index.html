@@ -405,8 +405,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const cur = () => listById.get(state.list);
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
   const GLYPH = { db: '豆', im: 'IMDb', boxoffice: '票', 'db-comedy': '喜', 'db-scifi': '科', 'db-mystery': '悬', 'db-romance': '爱', 'db-anim': '动', 'db-doc': '纪',
-    'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书' };
+    'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书', 'book-nyt21': '纽', 'book-ml-novels': '说', 'book-ml-nonfiction': '非', 'book-pulitzer': '普', 'book-booker': '布', 'book-hugo': '雨' };
+  // the other book lists a book is on
+  const bookAlso = (f, l) => {
+    const o = (memberOf.get(f.id) || []).filter((x) => x.l !== l);
+    return o.length ? `<div class="meta">也在：${o.map((x) => `${esc(x.l.name)}${x.l.award ? '' : ` 第 ${x.rank} 名`}`).join('、')}</div>` : '';
+  };
   function go(id) {
+    const to = listById.get(id); if (to) state.section = to.kind === 'book' ? 'book' : 'movie';
     state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
@@ -455,7 +461,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       if (ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
       if (ui.kind && f.kind !== ui.kind) return false;
       if (ui.genre && !(f.tags || []).includes(ui.genre)) return false;
-      if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
+      if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${f.authorEn || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
       return true;
     });
     // the list's own order unless another is chosen; films missing the value go last, ties keep list order
@@ -571,8 +577,9 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           <div class="info">
             <div class="name">${esc(f.zh)}</div>
             ${f.orig ? `<div class="orig">${esc(f.orig)}</div>` : ''}
-            <div class="rate">${f.ds != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, f.ds * 10)}%"></i></span>` : ''}<a class="ext" href="https://book.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣 <b>${sc(f.ds)}</b>${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a></div>
-            <div class="meta">${esc([f.author, f.pub, f.year].filter(Boolean).join(' / '))}</div>
+            ${f.did ? `<div class="rate">${f.ds != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, f.ds * 10)}%"></i></span>` : ''}<a class="ext" href="https://book.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a></div>` : ''}
+            <div class="meta">${esc([f.author, f.authorEn, f.pub, r.note ? '' : f.year].filter(Boolean).join(' / '))}${r.note ? ` · ${esc(r.note)}获奖` : ''}</div>
+            ${bookAlso(f, l)}
             ${f.kind ? `<div class="tags"><button type="button" class="tag kind" data-kind="${f.kind}">${f.kind === 'F' ? '虚构' : '非虚构'}</button>${(f.tags || []).map((t) => `<button type="button" class="tag" data-genre="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
             ${quote}
           </div>
@@ -1099,6 +1106,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const h = location.hash.startsWith('#l-') ? location.hash.slice(3) : null;
       if (h !== null) state.list = h;
       if (!listById.has(state.list)) state.list = '';
+      if (state.list) state.section = isBook() ? 'book' : 'movie';
       migrate(); store(); render();
       if (user && gated.size && !unlocked) unlock(user);
       ghPull();
