@@ -116,6 +116,7 @@ a { color: inherit; }
 .finder { flex-wrap: wrap; }
 .reads { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .rd-l { font-size: 12px; color: var(--muted); min-width: 3em; }
+.film-t { font-size: 13.5px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .only-src { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 10px; padding: 8px 10px; white-space: nowrap; cursor: pointer; }
 .only-src input { width: 16px; height: 16px; accent-color: var(--acc); }
 .finder select, .finder input { border: 0; background: var(--soft); border-radius: 10px; padding: 8px 10px; min-width: 0; }
@@ -400,13 +401,21 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function save() { store(); touch(); ghTouch(); }
 
   const READERS = [['weread', '微信读书', 'e', '微信'], ['doubanread', '豆瓣阅读', 'e', '豆瓣'], ['dedao', '得到电子书', 'e', '得到'], ['dedaoAudio', '得到听书', 'a', '得到'], ['fanshu', '帆书讲书', 'a', '帆书']]; // e: the book itself, a: an audio talk about it
-  const bookHas = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
+  const bookHas = (f, k) => (k === 'film' ? !!(f.films && f.films.length) : k === 'filmplay' ? (f.films || []).some((id) => byId.get(id) && filmHas(byId.get(id), 'any')) : bookHas0(f, k));
+  const bookHas0 = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv], db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes] };
   const cur = () => listById.get(state.list);
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
   const GLYPH = { db: '豆', im: 'IMDb', boxoffice: '票', 'db-comedy': '喜', 'db-scifi': '科', 'db-mystery': '悬', 'db-romance': '爱', 'db-anim': '动', 'db-doc': '纪',
     'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书', 'book-goodreads': 'G', 'book-nyt21': '纽', 'book-ml-novels': '说', 'book-ml-nonfiction': '非', 'book-pulitzer': '普', 'book-booker': '布', 'book-hugo': '雨' };
+  // screen adaptations of a book: each film or series with the places it can be played straight away
+  const filmChips = (x) => sources().map((s) => { const i = srcInfo(x, s), u = i.mine || i.listed; return u ? `<a class="chip ${i.mine ? 'play' : 'has'}" href="${esc(u)}" target="_blank" rel="noopener">▶ ${esc(s.name)}</a>` : ''; }).join('');
+  const bookFilms = (f) => (f.films || []).map((id) => byId.get(id)).filter(Boolean).map((x) => {
+    const page = x.did ? `https://movie.douban.com/subject/${esc(x.did)}/` : x.tt ? `https://www.imdb.com/title/${esc(x.tt)}/` : '';
+    const title = `${esc(x.zh)}${x.year ? `（${x.year}）` : ''}`;
+    return `<span class="chips"><span class="rd-l">${x.tv ? '剧集' : '电影'}</span>${page ? `<a class="film-t" href="${page}" target="_blank" rel="noopener">${title}</a>` : `<span class="film-t">${title}</span>`}${filmChips(x)}</span>`;
+  }).join('');
   // the other book lists a book is on
   const bookAlso = (f, l) => {
     const o = (memberOf.get(f.id) || []).filter((x) => x.l !== l);
@@ -524,7 +533,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const all = l.items.map((r) => byId.get(r.f)).filter(Boolean);
     const ss = $('#src-filter');
     const srcOpts = book
-      ? [['any', '有电子书或听书'], ['ebook', '有电子书'], ['audio', '有听书'], ...READERS.map((r) => [r[0], r[1]])]
+      ? [['any', '有电子书或听书'], ['ebook', '有电子书'], ['audio', '有听书'], ...READERS.map((r) => [r[0], r[1]]), ['film', '有影视改编'], ['filmplay', '改编可直接播放']]
       : [['any', '有任意播放源'], ...sources().map((x) => [x.id, x.name])];
     const has = book ? bookHas : filmHas;
     const counted = srcOpts.map(([k, n]) => [k, n, all.filter((f) => has(f, k)).length]).filter(([k, , c]) => c > 0 || k === ui.src);
@@ -592,7 +601,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           <span class="reads">${[['e', '电子书'], ['a', '听书']].map(([type, label]) => {
             const links = READERS.filter((r) => r[2] === type && f.read && safeUrl(f.read[r[0]])).map((r) => `<a class="chip has" href="${esc(f.read[r[0]])}" target="_blank" rel="noopener" title="${r[1]}">▶ ${r[3]}</a>`).join('');
             return links ? `<span class="chips"><span class="rd-l">${label}</span>${links}</span>` : '';
-          }).join('')}</span>${acts}
+          }).join('')}${bookFilms(f)}</span>${acts}
         </div>
       </li>`;
       }
@@ -1102,7 +1111,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   fetch('data/movies.json')
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => {
-      films = d.films; meta = d; lists = d.lists || []; gated = new Set(d.gated || []);
+      films = d.films; meta = d; lists = (d.lists || []).filter((l) => !l.hidden); gated = new Set(d.gated || []);
       byId = new Map([...films, ...(d.books || [])].map((f) => [f.id, f]));
       listById = new Map(lists.map((l) => [l.id, l]));
       for (const l of lists) for (const r of l.items) { if (!memberOf.has(r.f)) memberOf.set(r.f, []); memberOf.get(r.f).push({ l, rank: r.rank }); }
