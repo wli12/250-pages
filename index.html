@@ -538,7 +538,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const allTags = new Map();
       for (const f of all) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
       gs.innerHTML = `<option value="">全部题材</option>`
-        + [['C', '中国'], ['W', '外国']].map(([k, n]) => [k, n, all.filter((f) => f.origin === k).length]).filter((x, i, arr) => arr.every((y) => y[2])).map(([k, n, c]) => `<option value="o:${k}">${n}（${c}）</option>`).join('')
+        + [['C', '中文文学'], ['W', '外文文学']].map(([k, n]) => [k, n, all.filter((f) => f.origin === k).length]).filter((x, i, arr) => arr.every((y) => y[2])).map(([k, n, c]) => `<option value="o:${k}">${n}（${c}）</option>`).join('')
         + [['F', '虚构'], ['N', '非虚构']].map(([k, n]) => `<option value="k:${k}">${n}（${all.filter((f) => f.kind === k).length}）</option>`).join('')
         + [...allTags.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `<option value="g:${esc(t)}">${esc(t)}（${c}）</option>`).join('');
       gs.value = ui.origin ? 'o:' + ui.origin : ui.kind ? 'k:' + ui.kind : ui.genre ? 'g:' + ui.genre : '';
