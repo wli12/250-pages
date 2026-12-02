@@ -528,8 +528,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     $('#q').placeholder = book ? '搜书名、作者' : '搜片名、导演、演员、类型';
 
     const so = $('#sort');
-    so.hidden = book || l.kind === 'drama' || l.kind === 'tv';
-    so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(SORTS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+    so.hidden = book || l.kind === 'drama';
+    so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(SORTS).filter(([k]) => (l.kind === 'tv' ? /^db/.test(k) : true)).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     so.value = ui.sort;
     // source filter: any source, or one in particular; each option shows how many items of this list it keeps
     const all = l.items.map((r) => byId.get(r.f)).filter(Boolean);
