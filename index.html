@@ -242,11 +242,11 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
         <div class="lists" role="group" aria-label="分区" id="sections">
           <button type="button" data-section="movie" aria-pressed="true">电影</button>
           <button type="button" data-section="book" aria-pressed="false">读书</button>
-          <button type="button" data-section="tv" aria-pressed="false">电视剧</button>
-          <button type="button" data-section="drama" aria-pressed="false">短剧</button>
+          <button type="button" data-section="tv" aria-pressed="false">剧集</button>
         </div>
         <div class="tools">
           <button type="button" class="gear" id="open-account" hidden>登录</button>
+          <button type="button" class="gear" id="refresh" title="重新载入最新版本">刷新</button>
           <button type="button" class="gear" id="open-settings">播放源与备份</button>
         </div>
       </div>
@@ -378,7 +378,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       upgradeSources();
     }
     if (typeof o.list === 'string') state.list = o.list;
-    if (['movie', 'book', 'tv', 'drama'].includes(o.section)) state.section = o.section;
+    if (['movie', 'book', 'tv', 'drama'].includes(o.section)) state.section = o.section === 'drama' ? 'tv' : o.section;
     return true;
   }
   // Saved source lists from before the platform sources existed gain them once.
@@ -408,6 +408,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv], db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes] };
   const cur = () => listById.get(state.list);
+  const sectionOf = (l) => (l.kind === 'book' ? 'book' : l.kind === 'tv' || l.kind === 'drama' ? 'tv' : 'movie'); // TV series and short dramas share a tab
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
   const GLYPH = { db: '豆', im: 'IMDb', boxoffice: '票', 'db-comedy': '喜', 'db-scifi': '科', 'db-mystery': '悬', 'db-romance': '爱', 'db-anim': '动', 'db-doc': '纪',
     'oscar-picture': '影', 'oscar-intl': '外', 'oscar-anim': '动', 'oscar-screenplay': '剧', 'oscar-vfx': '效', palme: '棕', 'oscar-doc': '纪', 'oscar-adapted': '改', 'oscar-short-anim': '动', 'oscar-short-live': '短', 'oscar-short-doc': '纪', 'book-db': '书', 'book-goodreads': 'G', 'book-nyt21': '纽', 'book-ml-novels': '说', 'book-ml-nonfiction': '非', 'book-pulitzer': '普', 'book-booker': '布', 'book-hugo': '雨' };
@@ -424,7 +425,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     return o.length ? `<div class="meta">也在：${o.map((x) => `${esc(x.l.name)}${x.l.award ? '' : ` 第 ${x.rank} 名`}`).join('、')}</div>` : '';
   };
   function go(id) {
-    const to = listById.get(id); if (to) state.section = to.kind || 'movie';
+    const to = listById.get(id); if (to) state.section = sectionOf(to);
     state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
@@ -493,14 +494,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     document.body.dataset.tone = '';
     document.querySelectorAll('#sections button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.section === state.section));
     if (!loaded) return;
-    const book = state.section === 'book', drama = state.section === 'drama';
-    const mine = lists.filter((l) => (l.kind || 'movie') === state.section);
+    const book = state.section === 'book';
+    const mine = lists.filter((l) => sectionOf(l) === state.section);
     const ids = new Set(mine.flatMap((l) => l.items.map((r) => r.f)));
     let seen = 0, want = 0, hide = 0;
     for (const id of ids) { const m = state.marks[id]; if (m === 'seen') seen++; else if (m === 'want') want++; else if (m === 'hide') hide++; }
     $('#home-sum').textContent = book
       ? `${mine.length} 个书单 · 共 ${ids.size - hide} 本 · 已读 ${seen} 本 · 想读 ${want} 本${hide ? ` · 已隐藏 ${hide} 本` : ''}`
-      : `${mine.length} 个榜单 · 共 ${ids.size} 部${drama ? '短剧' : state.section === 'tv' ? '电视剧' : '电影'} · 已看 ${seen} 部 · 想看 ${want} 部。在一个榜单里标记，其他榜单同步更新。`;
+      : `${mine.length} 个榜单 · 共 ${ids.size} 部${state.section === 'tv' ? '剧集' : '电影'} · 已看 ${seen} 部 · 想看 ${want} 部。在一个榜单里标记，其他榜单同步更新。`;
     const groups = [];
     for (const l of mine) { let g = groups.find((x) => x.name === l.group); if (!g) groups.push(g = { name: l.group, lists: [] }); g.lists.push(l); }
     $('#home-body').innerHTML = groups.map((g) => `<section class="group"><h2>${esc(g.name)}</h2><div class="cards">${g.lists.map((l) => {
@@ -720,10 +721,12 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     if (b) go(b.dataset.go);
   });
   $('#back').addEventListener('click', () => go(''));
+  // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
+  $('#refresh').addEventListener('click', () => { store(); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
   window.addEventListener('hashchange', () => {
     const id = location.hash.startsWith('#l-') ? location.hash.slice(3) : '';
     state.list = listById.has(id) ? id : '';
-    if (state.list) state.section = cur().kind || 'movie';
+    if (state.list) state.section = sectionOf(cur());
     store(); render();
   });
   $('#status').addEventListener('click', (e) => {
@@ -1110,7 +1113,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   load();
   render();
   initSync();
-  fetch('data/movies.json')
+  fetch('data/movies.json', { cache: 'no-cache' }) // always check for a newer copy
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => {
       films = d.films; meta = d; lists = (d.lists || []).filter((l) => !l.hidden); gated = new Set(d.gated || []);
@@ -1121,7 +1124,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const h = location.hash.startsWith('#l-') ? location.hash.slice(3) : null;
       if (h !== null) state.list = h;
       if (!listById.has(state.list)) state.list = '';
-      if (state.list) state.section = cur().kind || 'movie';
+      if (state.list) state.section = sectionOf(cur());
       migrate(); store(); render();
       if (user && gated.size && !unlocked) unlock(user);
       ghPull();
