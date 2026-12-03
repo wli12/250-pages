@@ -509,8 +509,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       return `<button type="button" class="lcard" data-go="${esc(l.id)}">
         <span class="ico t-${esc(l.tone)}" aria-hidden="true">${esc(GLYPH[l.id] || l.name.slice(0, 1))}</span>
         <span class="lname">${esc(l.name)}</span>
-        <span class="lmeta">${w[0]} ${p.seen} / ${p.total}${p.want ? ` · ${w[1]} ${p.want}` : ''}</span>
-        <span class="bar"><i style="width:${(p.seen / p.total) * 100}%"></i></span>
+        <span class="lmeta">${l.private && !l.items.length ? '私人片单 · 仅自己可见' : `${w[0]} ${p.seen} / ${p.total}${p.want ? ` · ${w[1]} ${p.want}` : ''}`}</span>
+        <span class="bar"><i style="width:${p.total ? (p.seen / p.total) * 100 : 0}%"></i></span>
       </button>`;
     }).join('')}</div></section>`).join('');
   }
@@ -645,7 +645,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       </li>`;
     }).join('');
     $('#empty').hidden = rows.length > 0;
-    $('#note').textContent = book ? '' : '同一部电影在所有榜单里共用一个标记。';
+    $('#note').textContent = l.private && !l.items.length ? '这是私人片单，只有主人在「播放源与备份」里连接后才会显示内容。' : book ? '' : '同一部电影在所有榜单里共用一个标记。';
+    if (l.private) loadPrivImgs();
     $('#foot').textContent = l.asOf ? `榜单数据截至 ${l.asOf}。` : '';
   }
 
@@ -1046,6 +1047,47 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const ghSay = (t) => { $('#gh-msg').textContent = t; $('#gh-off').hidden = $('#gh-show').hidden = !gh.token; };
   const b64 = (t) => { let o = ''; for (const c of new TextEncoder().encode(t)) o += String.fromCharCode(c); return btoa(o); };
   const unb64 = (t) => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  // ---- the owner's own watch lists: empty in the public data, filled from the private repository once connected
+  const PRIV_KEY = 'pianDan.priv', privImg = new Map();
+  function applyPrivate(data) {
+    for (const rec of (data && data.films) || []) if (!byId.has(rec.id)) { films.push(rec); byId.set(rec.id, rec); }
+    for (const l of lists) {
+      if (!l.private) continue;
+      for (const r of l.items) memberOf.set(r.f, (memberOf.get(r.f) || []).filter((x) => x.l !== l));
+      l.items = ((data && data.lists && data.lists[l.id]) || []).filter((r) => byId.has(r.f));
+      for (const r of l.items) { if (!memberOf.has(r.f)) memberOf.set(r.f, []); memberOf.get(r.f).push({ l, rank: r.rank }); }
+    }
+  }
+  function cachedPrivate() { try { return JSON.parse(localStorage.getItem(PRIV_KEY)); } catch (e) { return null; } }
+  async function pullPrivate() {
+    if (!GH || !gh.token || !lists.some((l) => l.private)) return;
+    try {
+      const r = await fetch(`https://api.github.com/repos/${GH.repo}/contents/lists.json?ref=${encodeURIComponent(GH.branch)}&t=${Date.now()}`, { cache: 'no-store', headers: { Authorization: `Bearer ${gh.token}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' } });
+      if (!r.ok) return;
+      const text = await r.text(), data = JSON.parse(text);
+      try { localStorage.setItem(PRIV_KEY, text); } catch (e) {}
+      applyPrivate(data); render();
+    } catch (e) {}
+  }
+  // posters of those titles are private too: fetched with the token, one at a time, for the rows on screen
+  let privImgBusy = false;
+  async function loadPrivImgs() {
+    if (privImgBusy || !GH || !gh.token) return;
+    privImgBusy = true;
+    try {
+      for (const tile of document.querySelectorAll('#wall .tile')) {
+        const f = byId.get(tile.dataset.id), slot = tile.querySelector('.poster .ph');
+        if (!f || !f.pimg || !slot || !/^posters\/[\w.-]+$/.test(f.pimg)) continue;
+        if (!privImg.has(f.id)) {
+          const r = await fetch(`https://api.github.com/repos/${GH.repo}/contents/${f.pimg}?ref=${encodeURIComponent(GH.branch)}`, { headers: { Authorization: `Bearer ${gh.token}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' } });
+          privImg.set(f.id, r.ok ? URL.createObjectURL(await r.blob()) : '');
+        }
+        const now = document.querySelector(`#wall .tile[data-id="${CSS.escape(f.id)}"] .poster .ph`);
+        if (privImg.get(f.id) && now) { const im = document.createElement('img'); im.src = privImg.get(f.id); im.alt = ''; now.replaceWith(im); }
+      }
+    } catch (e) {}
+    privImgBusy = false;
+  }
   async function ghApi(method, body) {
     const url = `https://api.github.com/repos/${GH.repo}/contents/${GH.path}` + (method === 'GET' ? `?ref=${encodeURIComponent(GH.branch)}&t=${Date.now()}` : '');
     const r = await fetch(url, { method, cache: 'no-store', headers: { Authorization: `Bearer ${gh.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body ? JSON.stringify(body) : undefined });
@@ -1069,6 +1111,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       gh.synced = true; gh.dirty = need; ghSave();
       ghSay(need ? '正在保存…' : '已保存到 GitHub');
       ghBusy = false;
+      pullPrivate();
       if (need) await ghPush();
     } catch (e) { ghBusy = false; ghSay(ghWhy(e)); }
   }
@@ -1104,7 +1147,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     });
     // GitHub never shows a token again after creating it; this browser still has it, so let it be copied out
     $('#gh-show').addEventListener('click', () => { const i = $('#gh-token'); i.type = 'text'; i.value = gh.token; i.select(); ghSay('这是保存在这个浏览器里的令牌，可以复制到别处使用。'); });
-    $('#gh-off').addEventListener('click', () => { gh = { token: '', synced: false, dirty: false }; ghSave(); ghSha = null; ghSay('已断开。这个浏览器里的标记还在。'); });
+    $('#gh-off').addEventListener('click', () => { gh = { token: '', synced: false, dirty: false }; ghSave(); ghSha = null; try { localStorage.removeItem(PRIV_KEY); } catch (e) {} applyPrivate(null); render(); ghSay('已断开。这个浏览器里的标记还在。'); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && gh.token && !gh.dirty) ghPull(); });
     window.addEventListener('online', () => { if (gh.token) ghPull(); });
     ghSay(gh.token ? '已连接' : '');
@@ -1120,6 +1163,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       byId = new Map([...films, ...(d.books || []), ...(d.dramas || [])].map((f) => [f.id, f]));
       listById = new Map(lists.map((l) => [l.id, l]));
       for (const l of lists) for (const r of l.items) { if (!memberOf.has(r.f)) memberOf.set(r.f, []); memberOf.get(r.f).push({ l, rank: r.rank }); }
+      if (gh.token) applyPrivate(cachedPrivate()); // the copy kept from last time, until the fresh one arrives
       loaded = true;
       const h = location.hash.startsWith('#l-') ? location.hash.slice(3) : null;
       if (h !== null) state.list = h;
