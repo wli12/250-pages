@@ -293,6 +293,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       <select id="sort" aria-label="排序方式"></select>
       <select id="src-filter" aria-label="按来源筛选"></select>
       <select id="genre-filter" aria-label="按题材筛选" hidden></select>
+      <select id="year-filter" aria-label="按年份筛选" hidden></select>
       <input id="q" type="search" placeholder="搜片名、导演、演员、类型" aria-label="搜索">
     </div>
   </div>
@@ -364,7 +365,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
 
   // marks: { filmId: 'seen' | 'want' }; avail: { filmId: { sourceId: { a: 1 | 0, u: url } } }
   let state = { marks: {}, avail: {}, sources: DEFAULT_SOURCES.map((s) => ({ ...s })), srcVer: SRC_VER, list: '', section: 'movie' };
-  let ui = { filter: 'todo', sort: '', src: '', q: '', kind: '', genre: '' }; // a list opens on what is still unseen
+  let ui = { filter: 'todo', sort: '', src: '', q: '', kind: '', genre: '', year: 0 }; // a list opens on what is still unseen
   let lists = [], listById = new Map(), memberOf = new Map(), loaded = false;
   let films = [], meta = {}, byId = new Map(), openId = null;
 
@@ -426,7 +427,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   };
   function go(id) {
     const to = listById.get(id); if (to) state.section = sectionOf(to);
-    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; $('#q').value = '';
+    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; ui.year = 0; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
     render();
@@ -474,6 +475,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       if (ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
       if (ui.kind && f.kind !== ui.kind) return false;
       if (ui.origin && f.origin !== ui.origin) return false;
+      if (ui.year && !(f.year >= ui.year)) return false;
       if (ui.genre && !(f.tags || []).includes(ui.genre)) return false;
       if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${f.authorEn || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
       return true;
@@ -546,6 +548,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     // book lists: one subject menu that starts with fiction / non-fiction
     const gs = $('#genre-filter');
     gs.hidden = !book;
+    // short dramas change fast: a menu to keep only the recent years
+    const ys = $('#year-filter'); ys.hidden = l.kind !== 'drama';
+    if (l.kind === 'drama') {
+      const years = [...new Set(all.map((f) => f.year).filter(Boolean))].sort((a, b) => b - a);
+      if (ui.year && !years.includes(ui.year)) ui.year = 0;
+      ys.innerHTML = '<option value="">年份不限</option>' + years.map((y, i) => `<option value="${y}">${i === 0 ? `${y} 年` : `${y} 年以后`}（${all.filter((f) => f.year >= y).length}）</option>`).join('');
+      ys.value = ui.year || '';
+    }
     if (book) {
       const allTags = new Map();
       for (const f of all) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
@@ -557,7 +567,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     }
 
     const p = progress(l);
-    const sub = book && (ui.kind || ui.genre || ui.origin) ? l.items.filter((r) => { const f = byId.get(r.f); return f && (!ui.kind || f.kind === ui.kind) && (!ui.origin || f.origin === ui.origin) && (!ui.genre || (f.tags || []).includes(ui.genre)); }) : null;
+    const sub = (book && (ui.kind || ui.genre || ui.origin)) || ui.year ? l.items.filter((r) => { const f = byId.get(r.f); return f && (!ui.kind || f.kind === ui.kind) && (!ui.origin || f.origin === ui.origin) && (!ui.genre || (f.tags || []).includes(ui.genre)) && (!ui.year || f.year >= ui.year); }) : null;
     const ps = sub ? progress({ items: sub }) : p;
     $('#n-seen').textContent = p.seen;
     $('#n-all').textContent = p.total;
@@ -737,6 +747,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   $('#sort').addEventListener('change', (e) => { ui.sort = e.target.value; render(); });
   $('#src-filter').addEventListener('change', (e) => { ui.src = e.target.value; render(); });
   $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
+  $('#year-filter').addEventListener('change', (e) => { ui.year = Number(e.target.value) || 0; render(); });
   $('#genre-filter').addEventListener('change', (e) => { const v = e.target.value; ui.kind = v.startsWith('k:') ? v.slice(2) : ''; ui.genre = v.startsWith('g:') ? v.slice(2) : ''; ui.origin = v.startsWith('o:') ? v.slice(2) : ''; render(); });
 
   $('#wall').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
