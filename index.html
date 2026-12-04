@@ -406,7 +406,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const READERS = [['weread', '微信读书', 'e', '微信'], ['doubanread', '豆瓣阅读', 'e', '豆瓣'], ['dedao', '得到电子书', 'e', '得到'], ['dedaoAudio', '得到听书', 'a', '得到'], ['fanshu', '帆书讲书', 'a', '帆书']]; // e: the book itself, a: an audio talk about it
   const bookHas = (f, k) => (k === 'film' ? !!(f.films && f.films.length) : k === 'filmplay' ? (f.films || []).some((id) => byId.get(id) && filmHas(byId.get(id), 'any')) : bookHas0(f, k));
   const bookHas0 = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
-  const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
+  const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) || !!(f.palt && f.palt.length) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv], db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes] };
   const cur = () => listById.get(state.list);
   const sectionOf = (l) => (l.kind === 'book' ? 'book' : l.kind === 'tv' || l.kind === 'drama' ? 'tv' : 'movie'); // TV series and short dramas share a tab
@@ -427,7 +427,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   };
   function go(id) {
     const to = listById.get(id); if (to) state.section = sectionOf(to);
-    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; ui.year = 0; $('#q').value = '';
+    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; ui.year = 0; ui.yearFor = ''; $('#q').value = '';
     store();
     const h = id ? 'l-' + id : '';
     render();
@@ -521,6 +521,11 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const l = cur();
     $('#home').hidden = !!l; $('#listview').hidden = !l;
     if (!l) { renderHome(); return; }
+    if (ui.yearFor !== l.id) { // short dramas change fast: a chart opens on this year's titles
+      ui.yearFor = l.id;
+      const now = new Date().getFullYear();
+      ui.year = l.kind === 'drama' && l.items.some((r) => (byId.get(r.f) || {}).year === now) ? now : 0;
+    }
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
@@ -635,7 +640,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
         if (i.mine) return `<a class="chip play" href="${esc(i.mine)}" target="_blank" rel="noopener">▶ ${name}</a>`;
         if (i.listed) return `<a class="chip has" href="${esc(i.listed)}" target="_blank" rel="noopener">▶ ${name}</a>`;
         return ''; // only sources with a page that opens straight to the film are shown
-      }).join('');
+      }).join('') + (f.palt || []).filter((a) => safeUrl(a.u) && srcById(a.s)).map((a) => `<a class="chip has" href="${esc(a.u)}" target="_blank" rel="noopener" title="这个站只有同系列的其他季">▶ ${esc(srcById(a.s).name)} · ${esc(a.l)}</a>`).join('');
       return `<li class="tile${m === 'seen' ? ' is-seen' : ''}" data-id="${esc(f.id)}">
         <div class="card-top">
           <div class="poster">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc(f.zh)}</span>`}<span class="rk">${r.rank}</span></div>
