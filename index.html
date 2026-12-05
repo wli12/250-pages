@@ -655,7 +655,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           </div>
         </div>
         <div class="card-foot">
-          <span class="chips">${chips}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
+          <span class="chips">${chips}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}${l.kind === 'drama' && !chips ? `<a class="chip" href="https://www.douyin.com/search/${encodeURIComponent(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}?type=general" target="_blank" rel="noopener" title="没有找到直达的播放页：去抖音里搜这部剧">去抖音搜 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
         </div>
       </li>`;
     }).join('');
