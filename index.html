@@ -655,7 +655,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           </div>
         </div>
         <div class="card-foot">
-          <span class="chips">${chips}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}${l.kind === 'drama' && !chips ? `<a class="chip" href="https://www.douyin.com/search/${encodeURIComponent(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}?type=general" target="_blank" rel="noopener" title="没有找到直达的播放页：去抖音里搜这部剧">去抖音搜 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
+          <span class="chips">${chips}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}${f.hg ? `<button type="button" class="chip has" data-hg="${esc(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}" title="${esc(f.hg === 1 ? '有公开报道说这部剧在红果短剧播出' : f.hg)}">▶ 红果 App</button>` : ''}${l.kind === 'drama' && !chips ? `<a class="chip" href="https://www.douyin.com/search/${encodeURIComponent(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}?type=general" target="_blank" rel="noopener" title="没有找到直达的播放页：去抖音里搜这部剧">去抖音搜 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
         </div>
       </li>`;
     }).join('');
@@ -737,6 +737,18 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     if (b) go(b.dataset.go);
   });
   $('#back').addEventListener('click', () => go(''));
+  // 红果短剧 has no web pages, only an app: copy the title, then hand over to the app (or its store page if it is not installed).
+  // The app's address below is the best known one, not a documented one.
+  $('#wall').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-hg]'); if (!b) return;
+    const title = b.dataset.hg, q = encodeURIComponent(title), old = b.textContent;
+    try { await navigator.clipboard.writeText(title); b.textContent = '已复制片名，正在打开红果…'; } catch (err) { b.textContent = '正在打开红果…'; }
+    setTimeout(() => { b.textContent = old; }, 4000);
+    const ua = navigator.userAgent;
+    if (/Android/i.test(ua)) location.href = `intent://search?keyword=${q}#Intent;scheme=dragon8662;package=com.phoenix.read;S.browser_fallback_url=${encodeURIComponent('https://sj.qq.com/appdetail/com.phoenix.read')};end`;
+    else if (/iPhone|iPad|iPod/i.test(ua)) { location.href = `dragon8662://search?keyword=${q}`; setTimeout(() => { if (!document.hidden) location.href = 'https://apps.apple.com/cn/app/id6451407032'; }, 2000); }
+    else window.open('https://apps.apple.com/cn/app/id6451407032', '_blank', 'noopener');
+  });
   // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
   $('#refresh').addEventListener('click', () => { store(); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
   window.addEventListener('hashchange', () => {
