@@ -407,6 +407,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const bookHas = (f, k) => (k === 'film' ? !!(f.films && f.films.length) : k === 'filmplay' ? (f.films || []).some((id) => byId.get(id) && filmHas(byId.get(id), 'any')) : bookHas0(f, k));
   const bookHas0 = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) || !!(f.palt && f.palt.length) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
+  const DRAMA_SORTS = { date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] };
   const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv], db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes] };
   const cur = () => listById.get(state.list);
   const sectionOf = (l) => (l.kind === 'book' ? 'book' : l.kind === 'tv' || l.kind === 'drama' ? 'tv' : 'movie'); // TV series and short dramas share a tab
@@ -481,7 +482,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       return true;
     });
     // the list's own order unless another is chosen; films missing the value go last, ties keep list order
-    const key = SORTS[ui.sort] && SORTS[ui.sort][1];
+    const key = (SORTS[ui.sort] || DRAMA_SORTS[ui.sort] || [])[1];
     if (key && !book) rows.sort((a, b) => (key(b.f) ?? -1) - (key(a.f) ?? -1) || a.r.rank - b.r.rank);
     return rows;
   }
@@ -536,8 +537,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     $('#q').placeholder = book ? '搜书名、作者' : '搜片名、导演、演员、类型';
 
     const so = $('#sort');
-    so.hidden = book || l.kind === 'drama';
-    so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(SORTS).filter(([k]) => (l.kind === 'tv' ? /^db/.test(k) : true)).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+    so.hidden = book;
+    so.innerHTML = `<option value="">${l.tone === 'award' ? '按获奖时间' : '按榜单排名'}</option>` + Object.entries(l.kind === 'drama' ? DRAMA_SORTS : SORTS).filter(([k]) => (l.kind === 'tv' ? /^db/.test(k) : true)).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     so.value = ui.sort;
     // source filter: any source, or one in particular; each option shows how many items of this list it keeps
     const all = l.items.map((r) => byId.get(r.f)).filter(Boolean);
@@ -630,7 +631,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
         + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>` : '')
         + (l.kind === 'drama' || (l.kind === 'tv' && !f.tt) ? '' : `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`);
-      const meta = [f.year, f.ep ? `${f.ep} 集` : '', f.min ? `${f.ep ? '单集 ' : ''}${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
+      const meta = [f.date ? `${f.date.slice(0, 4)} 年 ${Number(f.date.slice(5, 7))} 月${f.dateApprox ? '前后' : ''}上线` : f.year, f.ep ? `${f.ep} 集` : '', f.min ? `${f.ep ? '单集 ' : ''}${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
       // short films are hard to find: offer a web search for the film itself
       const gq = f.short ? [...new Set([f.zh, f.en || f.orig].filter(Boolean))].map((t) => `"${t}"`).join(' OR ') + ` ${f.year || ''} 短片 在线播放` : '';
       const others = (memberOf.get(f.id) || []).filter((x) => x.l !== l);
