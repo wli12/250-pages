@@ -363,16 +363,20 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => (/^https?:\/\//i.test((u || '').trim()) ? u.trim() : '');
 
-  // marks: { filmId: 'seen' | 'want' }; avail: { filmId: { sourceId: { a: 1 | 0, u: url } } }
-  let state = { marks: {}, avail: {}, sources: DEFAULT_SOURCES.map((s) => ({ ...s })), srcVer: SRC_VER, list: '', section: 'movie' };
-  let ui = { filter: 'todo', sort: '', src: '', q: '', kind: '', genre: '', year: 0 }; // a list opens on what is still unseen
+  // marks: { filmId: 'seen' | 'want' | 'hide' }; avail: { filmId: { sourceId: { a: 1 | 0, u: url } } }
+  // mt: { filmId: ms } when a mark was last set; rm: { filmId: ms } when a mark was taken off (a tombstone, so a removal
+  // reaches the other devices instead of being merged back). Both are additive: older pages ignore them and keep the marks.
+  let state = { marks: {}, avail: {}, mt: {}, rm: {}, sources: DEFAULT_SOURCES.map((s) => ({ ...s })), srcVer: SRC_VER, list: '', section: 'movie' };
+  let ui = { filter: 'todo', sort: '', src: '', q: '', kind: '', genre: '', origin: '', year: 0 }; // a list opens on what is still unseen; the year menu is kept while browsing
+  const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
   let lists = [], listById = new Map(), memberOf = new Map(), loaded = false;
-  let films = [], meta = {}, byId = new Map(), openId = null;
+  let films = [], meta = {}, byId = new Map(), openId = null, dramaIds = new Set();
 
   function adopt(o) {
     if (!o || typeof o !== 'object') return false;
     state.marks = o.marks && typeof o.marks === 'object' ? o.marks : {};
     state.avail = o.avail && typeof o.avail === 'object' ? o.avail : {};
+    state.mt = { ...obj(o.mt) }; state.rm = { ...obj(o.rm) };
     if (Array.isArray(o.sources) && o.sources.length) {
       state.sources = o.sources.filter((s) => s && s.id);
       state.srcVer = Number(o.srcVer) || 1;
@@ -406,9 +410,19 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const READERS = [['weread', '微信读书', 'e', '微信'], ['doubanread', '豆瓣阅读', 'e', '豆瓣'], ['dedao', '得到电子书', 'e', '得到'], ['dedaoAudio', '得到听书', 'a', '得到'], ['fanshu', '帆书讲书', 'a', '帆书']]; // e: the book itself, a: an audio talk about it
   const bookHas = (f, k) => (k === 'film' ? !!(f.films && f.films.length) : k === 'filmplay' ? (f.films || []).some((id) => byId.get(id) && filmHas(byId.get(id), 'any')) : bookHas0(f, k));
   const bookHas0 = (f, k) => !!(f.read && (k === 'any' ? READERS : k === 'ebook' ? READERS.filter((r) => r[2] === 'e') : k === 'audio' ? READERS.filter((r) => r[2] === 'a') : READERS.filter((r) => r[0] === k)).some((r) => safeUrl(f.read[r[0]])));
-  const filmHas = (f, k) => (k === 'any' ? sources().some((x) => srcInfo(f, x).has) || !!(f.palt && f.palt.length) : !!(srcById(k) && srcInfo(f, srcById(k)).has)); // shown only where a page for the book itself is known
+  // a source counts only where a page that opens this very title is known (a bare "有" with no address, or a page for
+  // another season of the series, is not something the filter can take the viewer to)
+  const filmHas = (f, k) => (k === 'any' ? sources().some((x) => !!srcInfo(f, x).direct) : !!(srcById(k) && srcInfo(f, srcById(k)).direct));
+  // the IMDb rating a row shows, and sorts by: the ratings file first, then the list's own figure
+  const imdbOf = (f, r, l) => (f.is != null ? f.is : l && l.id === 'im' && r && r.score != null ? r.score : f.imdb && f.imdb.score != null ? f.imdb.score : null);
   const DRAMA_SORTS = { date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] };
-  const SORTS = { imdb: ['按 IMDb 评分', (f) => f.is], votes: ['按 IMDb 评分人数', (f) => f.iv], db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes] };
+  // [label, value, fallback]: a title with no value is placed by the fallback's standing among the titles shown
+  const SORTS = {
+    imdb: ['按 IMDb 评分', (f, r, l) => imdbOf(f, r, l), (f) => f.ds, 'IMDb 评分', '豆瓣评分'],
+    votes: ['按 IMDb 评分人数', (f) => f.iv, (f) => f.votes, 'IMDb 评分人数', '豆瓣评分人数'],
+    db: ['按豆瓣评分', (f) => f.ds, (f, r, l) => imdbOf(f, r, l), '豆瓣评分', 'IMDb 评分'],
+    dbvotes: ['按豆瓣评分人数', (f) => f.votes, (f) => f.iv, '豆瓣评分人数', 'IMDb 评分人数'],
+  };
   const cur = () => listById.get(state.list);
   const sectionOf = (l) => (l.kind === 'book' ? 'book' : l.kind === 'tv' || l.kind === 'drama' ? 'tv' : 'movie'); // TV series and short dramas share a tab
   const isBook = () => { const l = cur(); return !!(l && l.kind === 'book'); };
@@ -426,13 +440,44 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const o = (memberOf.get(f.id) || []).filter((x) => x.l !== l);
     return o.length ? `<div class="meta">也在：${o.map((x) => `${esc(x.l.name)}${x.l.award ? '' : ` 第 ${x.rank} 名`}`).join('、')}</div>` : '';
   };
+  // ---- addresses: #l-<list> opens a list, #film / #book / #tv open a section of the directory
+  const SEC_HASH = { movie: 'film', book: 'book', tv: 'tv' };
+  const HASH_SEC = { film: 'movie', films: 'movie', movie: 'movie', movies: 'movie', book: 'book', books: 'book', tv: 'tv', drama: 'tv', dramas: 'tv' };
+  function parseHash() {
+    let h = location.hash.slice(1);
+    try { h = decodeURIComponent(h); } catch (e) {}
+    if (h.startsWith('l-')) return { list: h.slice(2) };
+    return HASH_SEC[h.toLowerCase()] ? { section: HASH_SEC[h.toLowerCase()] } : {};
+  }
+  const hashFor = () => (state.list ? 'l-' + state.list : SEC_HASH[state.section] || 'film');
+  let qTimer = 0;
+  // a list opens on what is still unseen, with no search or filter carried over from another list (the year menu stays)
+  function resetUi() {
+    ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = '';
+    clearTimeout(qTimer); $('#q').value = '';
+  }
+  function setList(id) {
+    id = listById.has(id) ? id : '';
+    if (id !== state.list) resetUi();
+    state.list = id;
+    if (id) state.section = sectionOf(cur());
+  }
+  // Apply the address: the one place a list or section is opened, so each change renders once.
+  function route() {
+    if (!loaded) return;
+    const p = parseHash(), was = state.list;
+    if (p.list != null) setList(p.list);
+    else { setList(''); if (p.section) state.section = p.section; }
+    store(); render();
+    if (state.list !== was) window.scrollTo(0, 0);
+  }
+  function goHash(h) {
+    if (location.hash.slice(1) !== h) location.hash = h; // the hashchange that follows renders
+    else route();
+  }
   function go(id) {
-    const to = listById.get(id); if (to) state.section = sectionOf(to);
-    state.list = id; ui.filter = 'todo'; ui.sort = ''; ui.src = ''; ui.q = ''; ui.kind = ''; ui.genre = ''; ui.origin = ''; ui.year = 0; ui.yearFor = ''; $('#q').value = '';
-    store();
-    const h = id ? 'l-' + id : '';
-    render();
-    if (location.hash.slice(1) !== h) location.hash = h;
+    const to = listById.get(id);
+    goHash(id && to ? 'l-' + id : SEC_HASH[state.section]);
     window.scrollTo(0, 0);
   }
   const srcOf = (f, sid) => (state.avail[f.id] || {})[sid] || {};
@@ -449,6 +494,15 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   // 红果短剧 is an app only. Its address is not documented; this one is known to open the app (it lands on the home screen).
   const hgTitle = (f) => f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, '');
   const hgHref = (title) => `dragon8662://search?keyword=${encodeURIComponent(title)}`; // never a store page: that only got in the way
+  // The app exists only on phones and its address opens it on the home screen, not on the title, so the button says
+  // what it does: copy the title, then open the app to paste it into its search. On a computer it only copies.
+  const isPhone = /Android|iPhone|iPad|iPod|HarmonyOS|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const hgChip = (f) => {
+    const t = hgTitle(f), seen = f.hg ? '有公开报道说这部剧在红果短剧播出。' : '';
+    return isPhone
+      ? `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" href="${esc(hgHref(t))}" title="${seen}复制片名并打开红果 App，在 App 里粘贴搜索">复制片名 · 去红果 App 搜</a>`
+      : `<button type="button" class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" title="${seen}红果短剧只有手机 App：复制片名后，在手机上的红果 App 里搜索">复制片名 · 红果 App（手机）</button>`;
+  };
   const sc = (v) => Number(v).toFixed(1); // 7 reads as 7.0
   const fmtVotes = (n) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n));
   function setSrc(f, sid, patch) {
@@ -461,32 +515,61 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     save();
   }
   function setMark(f, v) {
-    if (state.marks[f.id] === v) delete state.marks[f.id]; else state.marks[f.id] = v;
+    const now = Date.now();
+    if (state.marks[f.id] === v) { delete state.marks[f.id]; delete state.mt[f.id]; state.rm[f.id] = now; }
+    else { state.marks[f.id] = v; state.mt[f.id] = now; delete state.rm[f.id]; }
     save();
   }
   const searchUrl = (s, f) => safeUrl((s.tpl || '').replace('{q}', encodeURIComponent(f.zh)));
 
+  // the year menu applies to short-drama lists only, and only where the list has titles from that year on
+  const listYears = (l) => [...new Set(l.items.map((r) => (byId.get(r.f) || {}).year).filter(Boolean))].sort((a, b) => b - a);
+  const yearOn = (l) => (l.kind === 'drama' && ui.year && listYears(l).includes(ui.year) ? ui.year : 0);
+  const hay = (f) => `${f.zh} ${f.orig || ''} ${f.en || ''} ${f.aka || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${f.authorEn || ''} ${(f.tags || []).join(' ')} ${f.year || ''}`.toLowerCase();
+  // every filter but the status tabs; skip leaves one out, so a menu can count what each of its options would keep
+  function keeps(f, l, skip = {}) {
+    if (!f) return false;
+    const book = l.kind === 'book', q = ui.q.trim().toLowerCase(), y = yearOn(l);
+    if (!skip.src && ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
+    if (!skip.genre && ui.kind && f.kind !== ui.kind) return false;
+    if (!skip.genre && ui.origin && f.origin !== ui.origin) return false;
+    if (!skip.genre && ui.genre && !(f.tags || []).includes(ui.genre)) return false;
+    if (!skip.year && y && !(f.year >= y)) return false;
+    if (q && !hay(f).includes(q)) return false;
+    return true;
+  }
+  const narrowed = (l) => !!(ui.src || ui.kind || ui.origin || ui.genre || yearOn(l) || ui.q.trim());
+  const baseRows = (l) => l.items.map((r) => ({ r, f: byId.get(r.f) })).filter(({ f }) => keeps(f, l));
+
+  let sortNote = '';
   function visible() {
-    const l = cur(), q = ui.q.trim().toLowerCase(), book = !!(l && l.kind === 'book');
+    const l = cur(), book = !!(l && l.kind === 'book');
+    sortNote = '';
     if (!l) return [];
-    const rows = l.items.map((r) => ({ r, f: byId.get(r.f) })).filter(({ f }) => {
-      if (!f) return false;
+    const rows = baseRows(l).filter(({ f }) => {
       const m = state.marks[f.id];
       if (ui.filter === 'seen' && m !== 'seen') return false;
       if (ui.filter === 'want' && m !== 'want') return false;
       if (ui.filter === 'todo' && m === 'seen') return false;
       if ((ui.filter === 'hide') !== (m === 'hide')) return false;
-      if (ui.src && !(book ? bookHas(f, ui.src) : filmHas(f, ui.src))) return false;
-      if (ui.kind && f.kind !== ui.kind) return false;
-      if (ui.origin && f.origin !== ui.origin) return false;
-      if (ui.year && !(f.year >= ui.year)) return false;
-      if (ui.genre && !(f.tags || []).includes(ui.genre)) return false;
-      if (q && !`${f.zh} ${f.orig || ''} ${f.dir || ''} ${f.cast || ''} ${f.genre || ''} ${f.author || ''} ${f.authorEn || ''} ${(f.tags || []).join(' ')} ${f.year}`.toLowerCase().includes(q)) return false;
       return true;
     });
-    // the list's own order unless another is chosen; films missing the value go last, ties keep list order
-    const key = (SORTS[ui.sort] || DRAMA_SORTS[ui.sort] || [])[1];
-    if (key && !book) rows.sort((a, b) => (key(b.f) ?? -1) - (key(a.f) ?? -1) || a.r.rank - b.r.rank);
+    // the list's own order unless another is chosen; ties keep list order
+    const def = SORTS[ui.sort] || DRAMA_SORTS[ui.sort];
+    if (def && !book) {
+      const [, key, alt, kName, aName] = def;
+      // a title with no value takes the place its fallback's percentile gives it (e.g. no Douban vote count: placed by
+      // how its IMDb vote count ranks among the titles shown); a title with neither keeps list order after the rest
+      const pct = (vals) => { const v = vals.filter((x) => x != null).sort((a, b) => a - b); return (x) => { if (x == null || !v.length) return null; let lo = 0; while (lo < v.length && v[lo] < x) lo++; let hi = lo; while (hi < v.length && v[hi] === x) hi++; return v.length === 1 ? 1 : ((lo + hi - 1) / 2) / (v.length - 1); }; };
+      const k1 = rows.map(({ f, r }) => key(f, r, l)), k2 = alt ? rows.map(({ f, r }) => alt(f, r, l)) : rows.map(() => null);
+      const p1 = pct(k1), p2 = pct(k2);
+      let est = 0;
+      const score = rows.map((x, i) => { if (k1[i] != null) return [p1(k1[i]), k1[i]]; const e = p2(k2[i]); if (e != null) est++; return [e, null]; });
+      const idx = rows.map((x, i) => i);
+      idx.sort((a, b) => (score[b][0] ?? -1) - (score[a][0] ?? -1) || (score[b][1] ?? -Infinity) - (score[a][1] ?? -Infinity) || rows[a].r.rank - rows[b].r.rank);
+      if (est) sortNote = `${est} 部没有${kName}，按${aName}在本页的排位放入。`;
+      return idx.map((i) => rows[i]);
+    }
     return rows;
   }
 
@@ -524,16 +607,12 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   function render() {
     const l = cur();
     $('#home').hidden = !!l; $('#listview').hidden = !l;
+    document.querySelectorAll('#sections button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.section === state.section));
     if (!l) { renderHome(); return; }
-    if (ui.yearFor !== l.id) { // short dramas change fast: a chart opens on this year's titles
-      ui.yearFor = l.id;
-      const now = new Date().getFullYear();
-      ui.year = l.kind === 'drama' && l.items.some((r) => (byId.get(r.f) || {}).year === now) ? now : 0;
-    }
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
@@ -550,7 +629,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       ? [['any', '有电子书或听书'], ['ebook', '有电子书'], ['audio', '有听书'], ...READERS.map((r) => [r[0], r[1]]), ['film', '有影视改编'], ['filmplay', '改编可直接播放']]
       : [['any', '有任意播放源'], ...sources().map((x) => [x.id, x.name])];
     const has = book ? bookHas : filmHas;
-    const counted = srcOpts.map(([k, n]) => [k, n, all.filter((f) => has(f, k)).length]).filter(([k, , c]) => c > 0 || k === ui.src);
+    const forSrc = all.filter((f) => keeps(f, l, { src: true })); // counts follow the search and the other menus
+    const counted = srcOpts.map(([k, n]) => [k, n, forSrc.filter((f) => has(f, k)).length]).filter(([k, , c]) => c > 0 || k === ui.src);
     if (!counted.some(([k]) => k === ui.src)) ui.src = '';
     ss.innerHTML = `<option value="">${book ? '来源不限' : '播放源不限'}</option>` + counted.map(([k, n, c]) => `<option value="${esc(k)}">${esc(n)}（${c}）</option>`).join('');
     ss.value = ui.src;
@@ -560,28 +640,30 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     // short dramas change fast: a menu to keep only the recent years
     const ys = $('#year-filter'); ys.hidden = l.kind !== 'drama';
     if (l.kind === 'drama') {
-      const years = [...new Set(all.map((f) => f.year).filter(Boolean))].sort((a, b) => b - a);
-      if (ui.year && !years.includes(ui.year)) ui.year = 0;
-      ys.innerHTML = '<option value="">年份不限</option>' + years.map((y, i) => `<option value="${y}">${i === 0 ? `${y} 年` : `${y} 年以后`}（${all.filter((f) => f.year >= y).length}）</option>`).join('');
-      ys.value = ui.year || '';
+      const years = listYears(l), forYear = all.filter((f) => keeps(f, l, { year: true }));
+      ys.innerHTML = `<option value="">年份不限（${forYear.length}）</option>` + years.map((y, i) => `<option value="${y}">${i === 0 ? `${y} 年` : `${y} 年以后`}（${forYear.filter((f) => f.year >= y).length}）</option>`).join('');
+      ys.value = yearOn(l) || ''; // a year chosen on another list stays chosen, unless this list has nothing from it
     }
     if (book) {
-      const allTags = new Map();
-      for (const f of all) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
+      // counts follow the search and the source menu; the origin pair shows only on lists that mix both, as before
+      const forG = all.filter((f) => keeps(f, l, { genre: true })), allTags = new Map();
+      for (const f of forG) for (const t of f.tags || []) allTags.set(t, (allTags.get(t) || 0) + 1);
+      if (ui.genre && !allTags.has(ui.genre)) allTags.set(ui.genre, 0);
+      const mixed = ['C', 'W'].every((k) => all.some((f) => f.origin === k));
       gs.innerHTML = `<option value="">全部题材</option>`
-        + [['C', '中文文学'], ['W', '外文文学']].map(([k, n]) => [k, n, all.filter((f) => f.origin === k).length]).filter((x, i, arr) => arr.every((y) => y[2])).map(([k, n, c]) => `<option value="o:${k}">${n}（${c}）</option>`).join('')
-        + [['F', '虚构'], ['N', '非虚构']].map(([k, n]) => `<option value="k:${k}">${n}（${all.filter((f) => f.kind === k).length}）</option>`).join('')
+        + (mixed ? [['C', '中文文学'], ['W', '外文文学']].map(([k, n]) => `<option value="o:${k}">${n}（${forG.filter((f) => f.origin === k).length}）</option>`).join('') : '')
+        + [['F', '虚构'], ['N', '非虚构']].map(([k, n]) => `<option value="k:${k}">${n}（${forG.filter((f) => f.kind === k).length}）</option>`).join('')
         + [...allTags.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `<option value="g:${esc(t)}">${esc(t)}（${c}）</option>`).join('');
       gs.value = ui.origin ? 'o:' + ui.origin : ui.kind ? 'k:' + ui.kind : ui.genre ? 'g:' + ui.genre : '';
     }
 
-    const p = progress(l);
-    const sub = (book && (ui.kind || ui.genre || ui.origin)) || ui.year ? l.items.filter((r) => { const f = byId.get(r.f); return f && (!ui.kind || f.kind === ui.kind) && (!ui.origin || f.origin === ui.origin) && (!ui.genre || (f.tags || []).includes(ui.genre)) && (!ui.year || f.year >= ui.year); }) : null;
-    const ps = sub ? progress({ items: sub }) : p;
-    $('#n-seen').textContent = p.seen;
-    $('#n-all').textContent = p.total;
-    $('#pct').textContent = Math.round((p.seen / p.total) * 100) + '%';
-    $('#bar').style.width = (p.seen / p.total) * 100 + '%';
+    // the hero and the tabs count the same titles: what the search and the menus keep, before the status tab
+    const narrow = narrowed(l);
+    const ps = narrow ? progress({ items: baseRows(l).map(({ r }) => r) }) : progress(l);
+    $('#n-seen').textContent = ps.seen;
+    $('#n-all').textContent = ps.total + (narrow ? '（筛选后）' : '');
+    $('#pct').textContent = ps.total ? Math.round((ps.seen / ps.total) * 100) + '%' : '—';
+    $('#bar').style.width = (ps.total ? (ps.seen / ps.total) * 100 : 0) + '%';
     const counts = { all: ps.total, seen: ps.seen, want: ps.want, todo: ps.total - ps.seen, hide: ps.hide };
     const labels = { all: '全部', ...W, hide: '隐藏' };
     if (!book && ui.filter === 'hide') ui.filter = 'todo';
@@ -629,8 +711,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       }
       const img = /^posters\/[\w.-]+$/.test(f.img || '') ? f.img : '';
       const imdbUrl = f.tt ? `https://www.imdb.com/title/${esc(f.tt)}/` : `https://www.imdb.com/find/?q=${encodeURIComponent(f.orig || f.zh)}`;
-      const imdbScore = f.is != null ? f.is : (l.id === 'im' ? r.score : (f.imdb ? f.imdb.score : null));
-      const star = l.id === 'im' ? r.score : (f.ds != null ? f.ds : imdbScore);
+      const imdbScore = imdbOf(f, r, l);
+      const star = l.id === 'im' ? imdbScore : (f.ds != null ? f.ds : imdbScore);
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
         + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>` : '')
         + (l.kind === 'drama' || (l.kind === 'tv' && !f.tt) ? '' : `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`);
@@ -644,7 +726,9 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
         if (i.mine) return `<a class="chip play" href="${esc(i.mine)}" target="_blank" rel="noopener">▶ ${name}</a>`;
         if (i.listed) return `<a class="chip has" href="${esc(i.listed)}" target="_blank" rel="noopener">▶ ${name}</a>`;
         return ''; // only sources with a page that opens straight to the film are shown
-      }).join('') + (f.palt || []).filter((a) => safeUrl(a.u) && srcById(a.s)).map((a) => `<a class="chip has" href="${esc(a.u)}" target="_blank" rel="noopener" title="这个站只有同系列的其他季">▶ ${esc(srcById(a.s).name)} · ${esc(a.l)}</a>`).join('');
+      }).join('');
+      // pages for another season of the series: offered as such, never as a play button for this title
+      const otherSeasons = (f.palt || []).filter((a) => safeUrl(a.u) && srcById(a.s)).map((a) => `<a class="chip" href="${esc(a.u)}" target="_blank" rel="noopener" title="没有找到这一季的播放页；${esc(srcById(a.s).name)}有同系列的${esc(a.l)}">${esc(srcById(a.s).name)}有${esc(a.l)} ↗</a>`).join('');
       return `<li class="tile${m === 'seen' ? ' is-seen' : ''}" data-id="${esc(f.id)}">
         <div class="card-top">
           <div class="poster">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc(f.zh)}</span>`}<span class="rk">${r.rank}</span></div>
@@ -659,14 +743,14 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
           </div>
         </div>
         <div class="card-foot">
-          <span class="chips">${chips}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}${l.kind === 'drama' ? `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(hgTitle(f))}" href="${esc(hgHref(hgTitle(f)))}" title="${f.hg ? '有公开报道说这部剧在红果短剧播出。' : ''}复制片名并打开红果 App，在里面粘贴搜索">${f.hg ? '▶ 红果 App' : '红果 App 搜 ↗'}</a>` : ''}${l.kind === 'drama' && !chips ? `<a class="chip" href="https://www.douyin.com/search/${encodeURIComponent(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}?type=general" target="_blank" rel="noopener" title="没有找到直达的播放页：去抖音里搜这部剧">去抖音搜 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
+          <span class="chips">${chips}${otherSeasons}${gq ? `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(gq)}" target="_blank" rel="noopener">Google 搜片源 ↗</a>` : ''}${l.kind === 'drama' ? hgChip(f) : ''}${l.kind === 'drama' && !chips ? `<a class="chip" href="https://www.douyin.com/search/${encodeURIComponent(f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, ''))}?type=general" target="_blank" rel="noopener" title="没有找到直达的播放页：去抖音里搜这部剧">去抖音搜 ↗</a>` : ''}<button type="button" class="chip edit" data-open>记录播放网址</button></span>${acts}
         </div>
       </li>`;
     }).join('');
     $('#empty').hidden = rows.length > 0;
     $('#note').textContent = l.private && !l.items.length ? '这是私人片单，只有主人在「播放源与备份」里连接后才会显示内容。' : book ? '' : '同一部电影在所有榜单里共用一个标记。';
     if (l.private) loadPrivImgs();
-    $('#foot').textContent = l.asOf ? `榜单数据截至 ${l.asOf}。` : '';
+    $('#foot').textContent = (l.asOf ? `榜单数据截至 ${l.asOf}。` : '') + (sortNote ? ` ${sortNote}` : '');
   }
 
   function renderDetail() {
@@ -676,7 +760,10 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const ranks = [];
     if (f.did) ranks.push(`<a href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` · ${sc(f.ds)}` : ''} ↗</a>`);
     const imdbUrl = f.tt ? `https://www.imdb.com/title/${esc(f.tt)}/` : `https://www.imdb.com/find/?q=${encodeURIComponent(f.orig || f.zh)}`;
-    ranks.push(`<a href="${imdbUrl}" target="_blank" rel="noopener">IMDb${f.is != null ? ` · ${sc(f.is)}` : ''} ↗</a>`);
+    // short dramas have no IMDb page worth a search, and neither does a TV series without an IMDb id (as on the cards)
+    const onlyTv = (memberOf.get(f.id) || []).every((x) => x.l.kind === 'tv');
+    const imdbS = imdbOf(f);
+    if (!dramaIds.has(f.id) && (f.tt || !onlyTv)) ranks.push(`<a href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbS != null ? ` · ${sc(imdbS)}` : ''} ↗</a>`);
     const inLists = (memberOf.get(f.id) || []).map((x) => `${esc(x.l.name)}${x.l.tone === 'award' ? '' : ` #${x.rank}`}`).join(' · ');
     const sub = [f.orig, f.year, f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
     const srcs = sources().map((s) => {
@@ -734,41 +821,45 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   // ---- events
   $('#sections').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-section]');
-    if (b) { state.section = b.dataset.section; store(); render(); }
+    if (b) { state.section = b.dataset.section; store(); goHash(SEC_HASH[state.section]); }
   });
   $('#home-body').addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (b) go(b.dataset.go);
   });
   $('#back').addEventListener('click', () => go(''));
-  // 红果短剧 has no web pages, only an app: copy the title, then hand over to the app (or its store page if it is not installed).
-  // The app's address below is the best known one, not a documented one.
-  // The button is a real link, so the tap itself opens the app; copying the title happens alongside and never delays it.
+  // 红果短剧 has no web pages, only a phone app: copy the title, then (on a phone) hand over to the app, never to a store page.
+  // The app's address is the best known one, not a documented one. On a phone the button is a real link, so the tap itself
+  // opens the app; copying the title happens alongside and never delays it. On a computer the button only copies.
   $('#wall').addEventListener('click', (e) => {
-    const b = e.target.closest('a[data-hg]'); if (!b) return;
+    const b = e.target.closest('[data-hg]'); if (!b) return;
     const title = b.dataset.hg, old = b.textContent;
     const done = (t) => { b.textContent = t; setTimeout(() => { b.textContent = old; }, 4000); };
-    try { navigator.clipboard.writeText(title).then(() => done('已复制片名，到红果里粘贴搜索'), () => done('正在打开红果…')); } catch (err) { done('正在打开红果…'); }
+    const ok = isPhone ? '已复制片名，到红果 App 里粘贴搜索' : '已复制片名，到手机上的红果 App 里搜索';
+    const fail = isPhone ? `正在打开红果…片名：${title}` : `红果只有手机 App，请在 App 里搜“${title}”`;
+    try { navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); }
   });
   // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
   $('#refresh').addEventListener('click', () => { store(); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
-  window.addEventListener('hashchange', () => {
-    const id = location.hash.startsWith('#l-') ? location.hash.slice(3) : '';
-    state.list = listById.has(id) ? id : '';
-    if (state.list) state.section = sectionOf(cur());
-    store(); render();
-  });
+  window.addEventListener('hashchange', route); // also back and forward: each list opens with its own fresh filters
   $('#status').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-f]');
     if (b) { ui.filter = b.dataset.f; render(); }
   });
   $('#sort').addEventListener('change', (e) => { ui.sort = e.target.value; render(); });
   $('#src-filter').addEventListener('change', (e) => { ui.src = e.target.value; render(); });
-  $('#q').addEventListener('input', (e) => { ui.q = e.target.value; render(); });
+  // typing waits for a pause before the list is redrawn
+  $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); const v = e.target.value; qTimer = setTimeout(() => { ui.q = v; render(); }, 220); });
   $('#year-filter').addEventListener('change', (e) => { ui.year = Number(e.target.value) || 0; render(); });
   $('#genre-filter').addEventListener('change', (e) => { const v = e.target.value; ui.kind = v.startsWith('k:') ? v.slice(2) : ''; ui.genre = v.startsWith('g:') ? v.slice(2) : ''; ui.origin = v.startsWith('o:') ? v.slice(2) : ''; render(); });
 
-  $('#wall').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
+  // a poster that fails to load gives way to the title, as on tiles that never had one
+  $('#wall').addEventListener('error', (e) => {
+    if (e.target.tagName !== 'IMG') return;
+    const li = e.target.closest('.tile'), f = li && byId.get(li.dataset.id), ph = document.createElement('span');
+    ph.className = 'ph'; ph.textContent = f ? f.zh : '';
+    e.target.replaceWith(ph);
+  }, true);
   $('#wall').addEventListener('click', (e) => {
     const tag = e.target.closest('.tag');
     if (tag) { // tapping a tag filters by it; tapping the active one clears it
@@ -832,43 +923,74 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   });
   $('#do-export').addEventListener('click', () => {
     const ta = $('#backup'), msg = $('#backup-msg');
-    ta.value = JSON.stringify({ app: 'pianDan', v: 1, marks: state.marks, avail: state.avail, sources: state.sources, srcVer: state.srcVer });
+    ta.value = JSON.stringify({ app: 'pianDan', v: 1, marks: state.marks, avail: state.avail, sources: state.sources, srcVer: state.srcVer, mt: state.mt, rm: state.rm });
     ta.select();
     try { navigator.clipboard.writeText(ta.value).then(() => { msg.textContent = '已复制到剪贴板'; }, () => { msg.textContent = '已选中，请手动复制'; }); }
     catch (err) { msg.textContent = '已选中，请手动复制'; }
   });
+  // Importing asks first: merging (the default) only adds, replacing takes the backup as it is.
+  let pendingImport = null;
+  function importMerge(o) {
+    // nothing already marked is removed; "seen" wins over "want"; a mark that was taken off here comes back, as asked
+    let added = 0;
+    const known = new Set(byId.keys());
+    for (const f of films) if (f.alt) known.add(f.alt);
+    const now = Date.now();
+    for (const [id, v] of Object.entries(obj(o.marks))) {
+      if (!['seen', 'want', 'hide'].includes(v)) continue;
+      if (o.from && !known.has(id)) continue; // an outside import (e.g. from Douban) keeps only titles on the lists
+      const cur = state.marks[id];
+      if (cur === v || cur === 'seen' || (cur && v === 'hide')) continue;
+      state.marks[id] = v; state.mt[id] = now; delete state.rm[id]; added++;
+    }
+    for (const [id, bag] of Object.entries(obj(o.avail))) if (bag && typeof bag === 'object') state.avail[id] = { ...bag, ...(state.avail[id] || {}) };
+    migrate(); save(); render();
+    return added;
+  }
+  function importReplace(o) {
+    const keepList = state.list, keepSection = state.section, before = Object.keys(state.marks), now = Date.now();
+    adopt(o); state.list = keepList; state.section = keepSection;
+    for (const id of before) if (state.marks[id] == null) state.rm[id] = now; // so the replacement reaches the other devices too
+    migrate(); save(); renderSettings(); render();
+  }
   $('#do-import').addEventListener('click', () => {
     const msg = $('#backup-msg');
     let o;
     try { o = JSON.parse($('#backup').value); } catch (err) { o = null; }
-    if (!o || o.app !== 'pianDan') { msg.textContent = '这不是有效的备份文字。先把备份粘贴到上面的框里。'; return; }
-    if (o.merge) {
-      // an import that only adds: nothing already marked is removed, "seen" wins over "want"
-      let added = 0;
-      const known = new Set(byId.keys());
-      for (const f of films) if (f.alt) known.add(f.alt);
-      for (const [id, v] of Object.entries(o.marks || {})) {
-        if (!known.has(id) || (v !== 'seen' && v !== 'want')) continue;
-        if (state.marks[id] === 'seen' || state.marks[id] === v) continue;
-        state.marks[id] = v; added++;
-      }
-      migrate(); save(); render();
+    if (!o || o.app !== 'pianDan' || !o.marks || typeof o.marks !== 'object') { msg.textContent = '这不是有效的备份文字。先把备份粘贴到上面的框里。'; return; }
+    pendingImport = o;
+    const n = Object.keys(o.marks).length, have = Object.keys(state.marks).length;
+    msg.innerHTML = `备份里有 ${n} 条标记，这里现有 ${have} 条。<button type="button" class="btn go" data-imp="merge">合并（保留现有标记）</button>`
+      + (o.merge ? '' : ` <button type="button" class="btn danger" data-imp="replace">用备份替换全部</button>`) + ` <button type="button" class="btn" data-imp="cancel">取消</button>`;
+  });
+  $('#backup-msg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-imp]'); if (!b) return;
+    const o = pendingImport, msg = $('#backup-msg');
+    if (!o || b.dataset.imp === 'cancel') { pendingImport = null; msg.textContent = '没有导入。'; return; }
+    if (b.dataset.imp === 'merge') {
+      const added = importMerge(o); pendingImport = null;
       msg.textContent = `已合并：新增 ${added} 条，原有标记都保留。现在共 ${Object.keys(state.marks).length} 条`;
       return;
     }
-    adopt(o); migrate(); save(); renderSettings(); render();
-    msg.textContent = `已导入：${Object.keys(state.marks).length} 条标记`;
+    const have = Object.keys(state.marks).length;
+    if (!window.confirm(`替换后，这里现有的 ${have} 条标记和播放源设置都会换成备份里的内容，不在备份里的标记会丢失。确定替换吗？`)) return;
+    importReplace(o); pendingImport = null;
+    msg.textContent = `已替换：现在共 ${Object.keys(state.marks).length} 条标记`;
   });
 
-  // A film that joins the Douban list later gets a new id; carry old marks over.
+  // A film that joins the Douban list later gets a new id; carry old marks over (with their times and tombstones).
   function migrate() {
     for (const f of films) {
       for (const old of [f.alt, ...(f.alts || [])]) {
         if (!old || old === f.id) continue;
-        for (const bag of [state.marks, state.avail]) {
-          if (bag[old] != null && (bag[f.id] == null || bag[old] === 'seen')) bag[f.id] = bag[old];
-          delete bag[old];
+        if (state.marks[old] != null && (state.marks[f.id] == null || state.marks[old] === 'seen')) {
+          state.marks[f.id] = state.marks[old];
+          if (state.mt[old] != null) state.mt[f.id] = state.mt[old]; else delete state.mt[f.id];
+          delete state.rm[f.id];
         }
+        if (state.rm[old] != null && state.marks[f.id] == null && state.rm[f.id] == null) state.rm[f.id] = state.rm[old];
+        if (state.avail[old] != null && state.avail[f.id] == null) state.avail[f.id] = state.avail[old];
+        delete state.marks[old]; delete state.mt[old]; delete state.rm[old]; delete state.avail[old];
       }
     }
   }
@@ -883,7 +1005,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
 
   try { Object.assign(sync, JSON.parse(localStorage.getItem(SYNC_KEY)) || {}); } catch (e) {}
   const saveSync = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) {} };
-  const payload = () => JSON.stringify({ marks: state.marks, avail: state.avail, sources: state.sources, srcVer: state.srcVer });
+  // marks, avail, sources and srcVer keep their old shape; mt and rm are added alongside, so an older page still reads every mark
+  const payload = () => JSON.stringify({ marks: state.marks, avail: state.avail, sources: state.sources, srcVer: state.srcVer, mt: state.mt, rm: state.rm });
   const parse = (t) => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
 
   const ERR = {
@@ -917,8 +1040,24 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       setSyncNote('已同步到云端');
     }).catch((e) => setSyncNote('同步失败：' + errText(e)));
   }
-  function mergeIn(r) { // first sign-in on this browser: keep both sides, cloud wins a conflict
-    for (const [id, v] of Object.entries(r.marks || {})) if (state.marks[id] !== 'seen') state.marks[id] = v; // "seen" is never downgraded
+  // Fold a saved copy into this browser's marks, keeping both sides. Each side's latest change to a title wins: a mark
+  // set (mt) or a mark taken off (rm, a tombstone). Copies saved by older pages carry no times; then, as before, the
+  // saved copy wins a conflict and "seen" is never downgraded, and a mark is never dropped without a newer tombstone.
+  function mergeIn(r) {
+    const rMarks = obj(r.marks), rMt = obj(r.mt), rRm = obj(r.rm);
+    const t = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+    for (const id of new Set([...Object.keys(rMarks), ...Object.keys(rRm)])) {
+      const lv = state.marks[id], rv = rMarks[id];
+      const lSet = lv != null ? t(state.mt[id]) : -1, lOff = state.rm[id] != null ? t(state.rm[id]) : -1;
+      const rSet = rv != null ? t(rMt[id]) : -1, rOff = rRm[id] != null ? t(rRm[id]) : -1;
+      const lAt = Math.max(lSet, lOff), rAt = Math.max(rSet, rOff);
+      if (rAt > lAt) {
+        if (rOff > rSet) { delete state.marks[id]; delete state.mt[id]; state.rm[id] = rOff; } // removed there later
+        else { state.marks[id] = rv; if (rMt[id] != null) state.mt[id] = t(rMt[id]); else delete state.mt[id]; delete state.rm[id]; }
+      } else if (rAt === lAt && rv != null && lv !== 'seen') { // no times to go by: the old rule
+        state.marks[id] = rv; if (rMt[id] != null) state.mt[id] = t(rMt[id]); delete state.rm[id];
+      } // otherwise this browser's change is the newer one and stays
+    }
     for (const [id, bag] of Object.entries(r.avail || {})) state.avail[id] = { ...(state.avail[id] || {}), ...bag };
     if (Array.isArray(r.sources) && r.sources.length) {
       const ids = new Set(r.sources.map((x) => x.id));
@@ -1124,7 +1263,19 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
     return r.json();
   }
-  const ghWhy = (e) => (e.status === 401 ? '令牌无效或已过期，请重新生成后再连接。' : e.status === 403 || e.status === 404 ? '令牌没有这个仓库的读写权限。' : '暂时连不上 GitHub，稍后会自动重试。');
+  // A token problem waits for the viewer; anything else (offline, GitHub busy) is retried on a timer that backs off,
+  // and also as soon as the browser is back online or the page is shown again.
+  let ghRetryTimer = 0, ghRetryWait = 0;
+  const ghFatal = (e) => e && (e.status === 401 || e.status === 403 || e.status === 404);
+  const ghWhy = (e) => (e.status === 401 ? '令牌无效或已过期，请重新生成后再连接。' : e.status === 403 || e.status === 404 ? '令牌没有这个仓库的读写权限。' : `暂时连不上 GitHub，${Math.round(ghRetryWait / 1000)} 秒后自动重试。`);
+  function ghFail(e) {
+    clearTimeout(ghRetryTimer);
+    if (ghFatal(e)) { ghRetryWait = 0; ghSay(ghWhy(e)); return; }
+    ghRetryWait = Math.min(ghRetryWait ? ghRetryWait * 2 : 15000, 300000);
+    ghSay(ghWhy(e));
+    ghRetryTimer = setTimeout(() => { if (gh.token) ghPull(); }, ghRetryWait);
+  }
+  const ghOk = () => { clearTimeout(ghRetryTimer); ghRetryWait = 0; };
   // Read the saved copy and fold it in. The first time on this browser, and whenever local changes are
   // still unsaved, both sides are kept; otherwise the saved copy is the truth.
   async function ghPull() {
@@ -1139,10 +1290,10 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const need = !remote || payload() !== text;
       gh.synced = true; gh.dirty = need; ghSave();
       ghSay(need ? '正在保存…' : '已保存到 GitHub');
-      ghBusy = false;
+      ghBusy = false; ghOk();
       pullPrivate();
       if (need) await ghPush();
-    } catch (e) { ghBusy = false; ghSay(ghWhy(e)); }
+    } catch (e) { ghBusy = false; ghFail(e); }
   }
   async function ghPush() {
     if (!GH || !gh.token) return;
@@ -1154,12 +1305,12 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       ghSha = res.content.sha;
       if (body === payload()) { gh.dirty = false; ghSave(); }
       ghSay('已保存到 GitHub');
-      ghBusy = false;
+      ghBusy = false; ghOk();
       if (ghAgain || body !== payload()) ghPush();
     } catch (e) {
       ghBusy = false;
       if (e.status === 409 || e.status === 422) { await ghPull(); return; } // the file changed underneath: merge, then save again
-      ghSay(ghWhy(e));
+      ghFail(e); // the retry reads the saved copy first, merges, then saves
     }
   }
   function ghTouch() {
@@ -1176,7 +1327,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     });
     // GitHub never shows a token again after creating it; this browser still has it, so let it be copied out
     $('#gh-show').addEventListener('click', () => { const i = $('#gh-token'); i.type = 'text'; i.value = gh.token; i.select(); ghSay('这是保存在这个浏览器里的令牌，可以复制到别处使用。'); });
-    $('#gh-off').addEventListener('click', () => { gh = { token: '', synced: false, dirty: false }; ghSave(); ghSha = null; try { localStorage.removeItem(PRIV_KEY); } catch (e) {} applyPrivate(null); render(); ghSay('已断开。这个浏览器里的标记还在。'); });
+    $('#gh-off').addEventListener('click', () => { ghOk(); gh = { token: '', synced: false, dirty: false }; ghSave(); ghSha = null; try { localStorage.removeItem(PRIV_KEY); } catch (e) {} applyPrivate(null); render(); ghSay('已断开。这个浏览器里的标记还在。'); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && gh.token && !gh.dirty) ghPull(); });
     window.addEventListener('online', () => { if (gh.token) ghPull(); });
     ghSay(gh.token ? '已连接' : '');
@@ -1190,14 +1341,19 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     .then((d) => {
       films = d.films; meta = d; lists = (d.lists || []).filter((l) => !l.hidden); gated = new Set(d.gated || []);
       byId = new Map([...films, ...(d.books || []), ...(d.dramas || [])].map((f) => [f.id, f]));
+      dramaIds = new Set((d.dramas || []).map((f) => f.id));
       listById = new Map(lists.map((l) => [l.id, l]));
       for (const l of lists) for (const r of l.items) { if (!memberOf.has(r.f)) memberOf.set(r.f, []); memberOf.get(r.f).push({ l, rank: r.rank }); }
       if (gh.token) applyPrivate(cachedPrivate()); // the copy kept from last time, until the fresh one arrives
       loaded = true;
-      const h = location.hash.startsWith('#l-') ? location.hash.slice(3) : null;
-      if (h !== null) state.list = h;
+      // the address decides; a bare address reopens the list last open (a home-screen app resumes where it was),
+      // and the address bar is then set to match, so it can be shared or bookmarked
+      const p = parseHash();
+      if (p.list != null) state.list = p.list;
+      else if (p.section) { state.list = ''; state.section = p.section; }
       if (!listById.has(state.list)) state.list = '';
       if (state.list) state.section = sectionOf(cur());
+      if (location.hash.slice(1) !== hashFor()) { try { history.replaceState(history.state, '', location.pathname + location.search + '#' + hashFor()); } catch (e) {} }
       migrate(); store(); render();
       if (user && gated.size && !unlocked) unlock(user);
       ghPull();
