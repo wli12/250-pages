@@ -448,13 +448,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const srcById = (sid) => sources().find((s) => s.id === sid);
   // 红果短剧 is an app only. Its address is not documented; this one is known to open the app (it lands on the home screen).
   const hgTitle = (f) => f.zh.replace(/[：:]?\s*第[一二三四五六七八九十\d]+[季部]$/, '');
-  const hgHref = (title) => {
-    const ua = navigator.userAgent, q = encodeURIComponent(title);
-    // The app's own address, with no "download it instead" page attached: a browser that declines to hand over to the app
-    // used to send people to that page even though the app was installed.
-    if (/Android|iPhone|iPad|iPod/i.test(ua)) return `dragon8662://search?keyword=${q}`;
-    return 'https://apps.apple.com/cn/app/id6451407032';
-  };
+  const hgHref = (title) => `dragon8662://search?keyword=${encodeURIComponent(title)}`; // never a store page: that only got in the way
   const sc = (v) => Number(v).toFixed(1); // 7 reads as 7.0
   const fmtVotes = (n) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n));
   function setSrc(f, sid, patch) {
