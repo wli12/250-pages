@@ -3512,7 +3512,7 @@
 {"id":"s38189883","did":"38189883","zh":"一家三口在同班","orig":"","year":2026,"ds":7.4,"region":"中国大陆","genre":"剧情 爱情 家庭","dir":"王一夏","cast":"王小亿 张翅 王译磊 房蕾","ep":68,"min":3,"anim":0,"date":"2026-02","hg":1,"img":"posters/s38189883.jpg"},
 {"id":"s38194327","did":"38194327","zh":"凛冬下的罪恶","orig":"","year":2026,"ds":6.8,"region":"中国大陆","genre":"剧情 悬疑","dir":"柯伯龙","cast":"张睿 吴昊宸 王大奇 孙之鸿","ep":26,"min":20,"anim":0,"play":{"ole":"https://www.olevod.com/details-1-83283.html","iyf":"https://m.kubb.tv/play/WMnenjrm5YC","iqiyi":"https://www.iqiyi.com/v_267dgad8wv4.html"},"date":"2026-08","img":"posters/s38194327.jpg"},
 {"id":"s38200910","did":"38200910","zh":"曼陀罗","orig":"","year":2026,"ds":6,"region":"中国大陆","genre":"","dir":"水母","cast":"李柯以 沉思 王政 徐凯鑫","ep":85,"min":3,"anim":0,"date":"2026-03","img":"posters/s38200910.jpg"},
-{"id":"s38201023","did":"38201023","zh":"爱我万岁1","orig":"","year":2026,"ds":7.7,"region":"中国大陆","genre":"剧情 爱情","dir":"","cast":"赵廷义 韩雨彤 时康 李豪","ep":100,"min":2,"anim":0},
+{"id":"s38201023","did":"38201023","zh":"爱我万岁1","orig":"","year":2026,"ds":7.7,"region":"中国大陆","genre":"剧情 爱情","dir":"","cast":"赵廷义 韩雨彤 时康 李豪","ep":100,"min":2,"anim":0,"img":"posters/s38201023.jpg"},
 {"id":"s38231816","did":"38231816","zh":"那年冬至","orig":"","year":2026,"ds":7.2,"region":"中国大陆","genre":"剧情 爱情","dir":"","cast":"邓灵枢 张翅 戴漠野 金明哲","ep":81,"min":3,"anim":0,"date":"2026-03","img":"posters/s38231816.jpg"},
 {"id":"s38356709","did":"38356709","zh":"果实","orig":"","year":2026,"ds":7.4,"region":"中国台湾","genre":"同性","dir":"蕭蓉","cast":"姚爱寗 赵妮绮","ep":10,"min":5,"anim":0,"date":"2026-03","img":"posters/s38356709.jpg"},
 {"id":"s38363929","did":"38363929","zh":"少夫人来自东北","orig":"","year":2026,"ds":7,"region":"中国大陆","genre":"剧情 喜剧","dir":"","cast":"梁雯晶 业文 叶璇 李昱潼","ep":80,"min":2,"anim":0,"date":"2026-02","hg":1,"img":"posters/s38363929.jpg"},
@@ -3533,10 +3533,10 @@
 {"id":"s38535349","did":"38535349","zh":"夜班后突如其来的吻","orig":"","year":2026,"ds":4.9,"region":"日本","genre":"同性","dir":"江藤舞","cast":"富樫慧士 飛見龍哉 藍沢晃多","ep":4,"min":6,"anim":0},
 {"id":"s38545320","did":"38545320","zh":"砚边青梅","orig":"","year":2026,"ds":8.1,"region":"中国大陆","genre":"剧情","dir":"","cast":"","ep":30,"min":2,"anim":0,"date":"2026-06","hg":1,"img":"posters/s38545320.jpg"},
 {"id":"s38554651","did":"38554651","zh":"咱家剑宗团宠小师妹","orig":"","year":2026,"ds":7.6,"region":"中国大陆","genre":"动画","dir":"","cast":"","ep":null,"min":2,"anim":1,"date":"2026-07","img":"posters/s38554651.jpg"},
-{"id":"s38568245","did":"38568245","zh":"被裁掉的女孩","orig":"","year":2026,"ds":7.6,"region":"中国大陆","genre":"","dir":"菲菲飞","cast":"方桃子 周以衡","ep":11,"min":2,"anim":0},
+{"id":"s38568245","did":"38568245","zh":"被裁掉的女孩","orig":"","year":2026,"ds":7.6,"region":"中国大陆","genre":"","dir":"菲菲飞","cast":"方桃子 周以衡","ep":11,"min":2,"anim":0,"img":"posters/s38568245.jpg"},
 {"id":"s38590835","did":"38590835","zh":"靶心之外","orig":"","year":2026,"ds":7.1,"region":"韩国","genre":"同性","dir":"白敏熙","cast":"车承焕 车奎旼","ep":51,"min":2,"anim":0,"date":"2026-08","img":"posters/s38590835.jpg"},
 {"id":"s38903411","did":"38903411","zh":"持械入宋：第一季","orig":"","year":2026,"ds":8.1,"region":"中国大陆","genre":"","dir":"","cast":"","ep":100,"min":2,"anim":0,"date":"2026-08","hg":1,"img":"posters/s38903411.jpg"},
 {"id":"s38909734","did":"38909734","zh":"重生！丑小鸭逆袭成了万人迷","orig":"","year":2026,"ds":7.2,"region":"中国大陆","genre":"剧情","dir":"","cast":"","ep":102,"min":1,"anim":0,"date":"2026-09","img":"posters/s38909734.jpg"},
 {"id":"s39004016","did":"39004016","zh":"nova：新星","orig":"","year":2026,"ds":8.3,"region":"中国大陆","genre":"","dir":"","cast":"","ep":71,"min":3,"anim":0,"date":"2026-10","hg":1,"img":"posters/s39004016.jpg"},
-{"id":"s39009612","did":"39009612","zh":"备用联系人","orig":"","year":2026,"ds":8.2,"region":"中国大陆","genre":"","dir":"","cast":"","ep":105,"min":3,"anim":0}
+{"id":"s39009612","did":"39009612","zh":"备用联系人","orig":"","year":2026,"ds":8.2,"region":"中国大陆","genre":"","dir":"","cast":"","ep":105,"min":3,"anim":0,"img":"posters/s39009612.jpg"}
 ]}
