@@ -641,7 +641,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const ys = $('#year-filter'); ys.hidden = l.kind !== 'drama';
     if (l.kind === 'drama') {
       const years = listYears(l), forYear = all.filter((f) => keeps(f, l, { year: true }));
-      ys.innerHTML = `<option value="">年份不限（${forYear.length}）</option>` + years.map((y, i) => `<option value="${y}">${i === 0 ? `${y} 年` : `${y} 年以后`}（${forYear.filter((f) => f.year >= y).length}）</option>`).join('');
+      ys.innerHTML = `<option value="">年份不限（${forYear.length}）</option>` + years.map((y, i) => `<option value="${y}">${y} 年以后（${forYear.filter((f) => f.year >= y).length}）</option>`).join('');
       ys.value = yearOn(l) || ''; // a year chosen on another list stays chosen, unless this list has nothing from it
     }
     if (book) {
