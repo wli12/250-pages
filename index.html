@@ -837,7 +837,12 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const done = (t) => { b.textContent = t; setTimeout(() => { b.textContent = old; }, 4000); };
     const ok = isPhone ? '已复制片名，到红果 App 里粘贴搜索' : '已复制片名，到手机上的红果 App 里搜索';
     const fail = isPhone ? `正在打开红果…片名：${title}` : `红果只有手机 App，请在 App 里搜“${title}”`;
+    // Open the app the way that is known to have worked on the owner's iPhone: by setting the page address from the tap,
+    // not by leaving it to the link (which some iPhone browsers and home-screen pages quietly ignore for app addresses).
+    const href = b.getAttribute('href');
+    if (href) { e.preventDefault(); location.href = href; }
     try { navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); }
+    if (href) setTimeout(() => { if (!document.hidden) { b.textContent = '没跳转？片名已复制，请手动打开红果粘贴搜索'; setTimeout(() => { b.textContent = old; }, 6000); } }, 2500);
   });
   // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
   $('#refresh').addEventListener('click', () => { store(); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
