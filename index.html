@@ -842,10 +842,16 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const fail = isPhone ? `正在打开红果…片名：${title}` : `红果只有手机 App，请在 App 里搜“${title}”`;
     // Open the app the way that is known to have worked on the owner's iPhone: by setting the page address from the tap,
     // not by leaving it to the link (which some iPhone browsers and home-screen pages quietly ignore for app addresses).
+    // Exactly what the first version did, the one confirmed to open the app: copy first, then go. Android gets the
+    // app-intent form naming the app's package; iPhone gets the app's own address. No store page afterwards.
     const href = b.getAttribute('href');
-    if (href) { e.preventDefault(); location.href = href; }
-    try { navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); }
-    if (href) setTimeout(() => { if (!document.hidden) { b.textContent = '没跳转？片名已复制，请手动打开红果粘贴搜索'; setTimeout(() => { b.textContent = old; }, 6000); } }, 2500);
+    if (!href) { try { navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); } return; }
+    e.preventDefault();
+    const q = encodeURIComponent(title);
+    const go = () => { location.href = /Android/i.test(navigator.userAgent) ? `intent://search?keyword=${q}#Intent;scheme=dragon8662;package=com.phoenix.read;end` : href; };
+    let gone = false; const once = () => { if (!gone) { gone = true; go(); } };
+    try { navigator.clipboard.writeText(title).then(() => { done(ok); once(); }, () => { done(fail); once(); }); } catch (err) { done(fail); once(); }
+    setTimeout(once, 600); // if copying never answers, go anyway
   });
   // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
   $('#refresh').addEventListener('click', () => { store(); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });

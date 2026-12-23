@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>红果跳转测试</title>
+<style>body{font:17px/1.6 system-ui,sans-serif;margin:0;padding:20px;max-width:560px;color:#1c2420;background:#f4f5f1}h1{font-size:22px}a.b,button.b{display:block;width:100%;box-sizing:border-box;margin:14px 0;padding:16px;border-radius:14px;border:1px solid #9aa79f;background:#fff;font:inherit;font-weight:600;color:#1c2420;text-decoration:none;text-align:left}small{display:block;font-weight:400;color:#5c6a62;font-size:14px}pre{white-space:pre-wrap;word-break:break-all;background:#e7eae4;padding:12px;border-radius:10px;font-size:13px}</style></head><body>
+<h1>红果跳转测试</h1>
+<p>请依次点下面四个按钮（每次点完回到这个页面），然后告诉我：哪几个能打开红果 App，哪几个没反应或跳到了别处。</p>
+<a class="b" id="a" href="#">A　普通链接<small>点下去直接是红果的地址</small></a>
+<button class="b" id="b">B　页面跳转<small>点击后由页面立刻跳过去</small></button>
+<button class="b" id="c">C　先复制再跳转<small>先复制"测试"两个字，复制完再跳（最早的做法）</small></button>
+<a class="b" id="d" href="#">D　安卓专用写法<small>只有安卓手机需要试这个</small></a>
+<p>另外请把下面这段文字截图或复制给我，它能告诉我你用的是什么手机和浏览器：</p>
+<pre id="ua"></pre>
+<script>
+var q = encodeURIComponent('nova：新星'), scheme = 'dragon8662://search?keyword=' + q, intent = 'intent://search?keyword=' + q + '#Intent;scheme=dragon8662;package=com.phoenix.read;end';
+document.getElementById('a').href = scheme;
+document.getElementById('d').href = intent;
+document.getElementById('b').onclick = function () { location.href = scheme; };
+document.getElementById('c').onclick = function () { var go = function () { location.href = /Android/i.test(navigator.userAgent) ? intent : scheme; }; try { navigator.clipboard.writeText('测试').then(go, go); } catch (e) { go(); } };
+document.getElementById('ua').textContent = navigator.userAgent + '\n独立窗口（主屏幕图标打开）：' + ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? '是' : '否');
+</script></body></html>
