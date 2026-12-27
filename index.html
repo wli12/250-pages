@@ -151,6 +151,7 @@ main.inner { padding-block: 14px 56px; display: flex; flex-direction: column; ga
 .orig { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .ext { display: inline-flex; align-items: baseline; gap: 4px; text-decoration: none; background: var(--soft); color: var(--ink); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 400; white-space: nowrap; }
 .ext b { color: var(--star); font-weight: 700; }
+.ext.none { opacity: .65; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
 .tag { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 1px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .tag.kind { border-color: transparent; background: var(--tint); color: var(--deep); font-weight: 600; }
@@ -417,7 +418,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => !!srcInfo(f, x).direct) : !!(srcById(k) && srcInfo(f, srcById(k)).direct));
   // the IMDb rating a row shows, and sorts by: the ratings file first, then the list's own figure
   const imdbOf = (f, r, l) => (f.is != null ? f.is : l && l.id === 'im' && r && r.score != null ? r.score : f.imdb && f.imdb.score != null ? f.imdb.score : null);
-  const DRAMA_SORTS = { date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] };
+  const DRAMA_SORTS = { db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes || null], date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] }; // titles without the figure come last
   // [label, value, fallback]: a title with no value is placed by the fallback's standing among the titles shown
   const SORTS = {
     imdb: ['按 IMDb 评分', (f, r, l) => imdbOf(f, r, l), (f) => f.ds, 'IMDb 评分', '豆瓣评分'],
@@ -614,7 +615,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年首播的短剧：先是豆瓣 7 分以上的，然后是获奖和口碑推荐的，最后是上过热度榜的' : l.id === 'sd-praise' ? '获奖、入选官方推优，或被评论和观众点名推荐的 2026 年短剧；每部下面列着出处' : l.id === 'sd-buzz' ? '2026 年上过热度榜、片单或推荐名单的短剧，口碑推荐的排在前面；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '总榜：能确认是 2026 年首播的短剧都在这里。先是豆瓣 7 分以上的，然后是获奖和口碑推荐的，最后是只上过热度榜的' : l.id === 'sd-praise' ? '只收有奖项、官方推优，或被评论和观众点名推荐的；首播年份没能确认的也在内（会标出）' : l.id === 'sd-buzz' ? '最宽的一份：上过热度榜、片单或推荐名单的都收，首播年份没能确认的也在内（会标出）' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
@@ -716,7 +717,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const imdbScore = imdbOf(f, r, l);
       const star = l.id === 'im' ? imdbScore : (f.ds != null ? f.ds : imdbScore);
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
-        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>` : '')
+        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : l.kind === 'drama' ? ' 暂无评分' : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人${l.kind === 'drama' ? '评分' : ''}</small>` : l.kind === 'drama' && f.ds != null ? ' <small>人数暂缺</small>' : ''} ↗</a>`
+          : l.kind === 'drama' ? '<span class="ext none">无豆瓣评分</span>' : '') // every short drama says where it stands on Douban
         + (l.kind === 'drama' || (l.kind === 'tv' && !f.tt) ? '' : `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`);
       const meta = [f.date ? `${f.date.slice(0, 4)} 年 ${Number(f.date.slice(5, 7))} 月${f.dateApprox ? '前后' : ''}上线` : f.year, f.ep ? `${f.ep} 集` : '', f.min ? `${f.ep ? '单集 ' : ''}${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
       // short films are hard to find: offer a web search for the film itself
