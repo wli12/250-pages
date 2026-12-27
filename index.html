@@ -502,7 +502,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const hgChip = (f) => {
     const t = hgTitle(f), seen = f.hg ? '有公开报道说这部剧在红果短剧播出。' : '';
     return isPhone
-      ? ['A', 'B', 'C'].map((m) => `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" data-hgm="${m}" href="${esc(hgHref(t))}" title="${seen}复制片名并打开红果 App（三种打开方式，试哪个管用）">红果 ${m}</a>`).join('') // three ways of opening the app, side by side, until the owner reports which one works
+      ? `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" data-hgm="A" href="${esc(hgHref(t))}" title="${seen}复制片名并打开红果 App，在 App 里粘贴搜索">复制片名 · 去红果 App 搜</a>` // an ordinary link (confirmed to open the app in Chrome on the owner's device); the title is copied on the way
       : `<button type="button" class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" title="${seen}红果短剧只有手机 App：复制片名后，在手机上的红果 App 里搜索">复制片名 · 红果 App（手机）</button>`;
   };
   const sc = (v) => Number(v).toFixed(1); // 7 reads as 7.0
