@@ -502,7 +502,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const hgChip = (f) => {
     const t = hgTitle(f), seen = f.hg ? '有公开报道说这部剧在红果短剧播出。' : '';
     return isPhone
-      ? `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" href="${esc(hgHref(t))}" title="${seen}复制片名并打开红果 App，在 App 里粘贴搜索">复制片名 · 去红果 App 搜</a>`
+      ? ['A', 'B', 'C'].map((m) => `<a class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" data-hgm="${m}" href="${esc(hgHref(t))}" title="${seen}复制片名并打开红果 App（三种打开方式，试哪个管用）">红果 ${m}</a>`).join('') // three ways of opening the app, side by side, until the owner reports which one works
       : `<button type="button" class="chip${f.hg ? ' has' : ''}" data-hg="${esc(t)}" title="${seen}红果短剧只有手机 App：复制片名后，在手机上的红果 App 里搜索">复制片名 · 红果 App（手机）</button>`;
   };
   const sc = (v) => Number(v).toFixed(1); // 7 reads as 7.0
@@ -846,11 +846,15 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     // app-intent form naming the app's package; iPhone gets the app's own address. No store page afterwards.
     const href = b.getAttribute('href');
     if (!href) { try { navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); } return; }
+    const copy = () => { try { return navigator.clipboard.writeText(title).then(() => done(ok), () => done(fail)); } catch (err) { done(fail); return Promise.resolve(); } };
+    const mode = b.dataset.hgm || 'C';
+    if (mode === 'A') { copy(); return; } // A: an ordinary link; the tap itself follows it
     e.preventDefault();
-    const q = encodeURIComponent(title);
+    if (mode === 'B') { location.href = href; copy(); return; } // B: the page goes there at once, copying after
+    const q = encodeURIComponent(title); // C: copy first, then go (Android by the app-intent form naming the app's package)
     const go = () => { location.href = /Android/i.test(navigator.userAgent) ? `intent://search?keyword=${q}#Intent;scheme=dragon8662;package=com.phoenix.read;end` : href; };
     let gone = false; const once = () => { if (!gone) { gone = true; go(); } };
-    try { navigator.clipboard.writeText(title).then(() => { done(ok); once(); }, () => { done(fail); once(); }); } catch (err) { done(fail); once(); }
+    copy().then(once, once);
     setTimeout(once, 600); // if copying never answers, go anyway
   });
   // A page added to the home screen has no reload button: load the newest page and data, keeping the place.
