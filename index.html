@@ -125,7 +125,7 @@ a { color: inherit; }
 /* rows */
 main.inner { padding-block: 14px 56px; display: flex; flex-direction: column; gap: 12px; }
 .wall { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.tile { background: var(--surface); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.tile { background: var(--surface); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; content-visibility: auto; contain-intrinsic-size: auto 190px; } /* rows far off screen are not laid out: the long charts run past a thousand rows */
 .card-top { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 14px; }
 .poster {
   position: relative; width: 88px; aspect-ratio: 27 / 40; border-radius: 8px; overflow: hidden; border: 0; padding: 0;
@@ -614,7 +614,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-praise' ? '获奖、入选官方推优，或被评论和观众点名推荐的 2026 年短剧；每部下面列着出处' : l.id === 'sd-buzz' ? '2026 年上过热度榜、片单或推荐名单的短剧，口碑推荐的排在前面；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
