@@ -614,7 +614,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-praise' ? '获奖、入选官方推优，或被评论和观众点名推荐的 2026 年短剧；每部下面列着出处' : l.id === 'sd-buzz' ? '2026 年上过热度榜、片单或推荐名单的短剧，口碑推荐的排在前面；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年首播的短剧：先是豆瓣 7 分以上的，然后是获奖和口碑推荐的，最后是上过热度榜的' : l.id === 'sd-praise' ? '获奖、入选官方推优，或被评论和观众点名推荐的 2026 年短剧；每部下面列着出处' : l.id === 'sd-buzz' ? '2026 年上过热度榜、片单或推荐名单的短剧，口碑推荐的排在前面；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
