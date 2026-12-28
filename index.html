@@ -615,7 +615,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年的短剧都在这一个榜里：先是豆瓣 7 分以上的，然后是获奖和口碑推荐的，再是其余有豆瓣评分的和上过热度榜的，最后是首播年份没能确认的。可以用筛选只看其中一类' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年首播、豆瓣上有条目的短剧，按豆瓣评分排；豆瓣还没出分的排在后面' : l.id === 'sd-praise' ? '豆瓣上没有条目的 2026 短剧：来自奖项、官方推优、评论盘点和热度榜。口碑推荐的在前，首播年份没能确认的在最后；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
@@ -640,8 +640,8 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     // book lists: one subject menu that starts with fiction / non-fiction
     const gs = $('#genre-filter');
     gs.hidden = !book;
-    if (l.id === 'sd-new') { // the one 2026 chart: a menu to keep one kind (rated on Douban, praised, heat charts only, year confirmed or not)
-      const forG = all.filter((f) => keeps(f, l, { genre: true })), order = ['有豆瓣评分', '口碑推荐', '只上过热度榜或片单', '2026 年首播已确认', '首播年份未确认'];
+    if (l.id === 'sd-new' || l.id === 'sd-praise') { // the two 2026 charts: a menu to keep one kind
+      const forG = all.filter((f) => keeps(f, l, { genre: true })), order = ['有豆瓣评分', '豆瓣暂无评分', '口碑推荐', '只上过热度榜或片单', '首播年份未确认'].filter((t) => all.some((f) => (f.tags || []).includes(t)));
       gs.hidden = false;
       gs.innerHTML = `<option value="">全部（${forG.length}）</option>` + order.map((t) => `<option value="g:${t}">${t}（${forG.filter((f) => (f.tags || []).includes(t)).length}）</option>`).join('');
       gs.value = ui.genre ? 'g:' + ui.genre : '';
