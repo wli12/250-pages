@@ -723,7 +723,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const imdbScore = imdbOf(f, r, l);
       const star = l.id === 'im' ? imdbScore : (f.ds != null ? f.ds : imdbScore);
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
-        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : l.kind === 'drama' ? ' 暂无评分' : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人${l.kind === 'drama' ? '评分' : ''}</small>` : l.kind === 'drama' && f.ds != null ? ' <small>人数暂缺</small>' : ''} ↗</a>`
+        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : l.kind === 'drama' ? ' 暂无评分 <small>评价人数不足</small>' : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人${l.kind === 'drama' ? '评分' : ''}</small>` : l.kind === 'drama' && f.ds != null ? ' <small>人数暂缺</small>' : ''} ↗</a>`
           : l.kind === 'drama' ? '<span class="ext none">无豆瓣评分</span>' : '') // every short drama says where it stands on Douban
         + (l.kind === 'drama' || (l.kind === 'tv' && !f.tt) ? '' : `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`);
       const meta = [f.date ? `${f.date.slice(0, 4)} 年 ${Number(f.date.slice(5, 7))} 月${f.dateApprox ? '前后' : ''}上线` : f.year, f.ep ? `${f.ep} 集` : '', f.min ? `${f.ep ? '单集 ' : ''}${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
