@@ -615,7 +615,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     const book = l.kind === 'book', W = book ? { seen: '已读', want: '想读', todo: '未读' } : { seen: '已看', want: '想看', todo: '未看' };
     document.body.dataset.tone = l.tone;
     $('#list-title').textContent = l.name;
-    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年首播、豆瓣上有条目的短剧，按豆瓣评分排；豆瓣还没出分的排在后面' : l.id === 'sd-praise' ? '豆瓣上没有条目的 2026 短剧：来自奖项、官方推优、评论盘点和热度榜。口碑推荐的在前，首播年份没能确认的在最后；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
+    $('#list-lede').textContent = book ? '标记读过的书和想读的书' : l.id === 'sd-hot' ? '和高分短剧是同一批剧集，按豆瓣上的热度排序' : l.id === 'sd-new' ? '2026 年首播、豆瓣上有条目的短剧，按豆瓣评分排；豆瓣还没出分的排在后面' : l.id === 'sd-ai' ? '只收观众口碑里制作水准拔尖的 AI 短剧：先按豆瓣评分排，豆瓣没有评分的看观众自己的评价。不看播放量，也不看官方推优' : l.id === 'sd-praise' ? '豆瓣上没有条目的 2026 短剧：来自奖项、官方推优、评论盘点和热度榜。口碑推荐的在前，首播年份没能确认的在最后；每部下面列着出处' : l.kind === 'drama' ? '单集不超过 25 分钟的剧集，按豆瓣评分筛选' : l.kind === 'tv' ? '想看的电视剧，顺手记下在哪儿能看' : '标记看过的电影，顺手记下在哪儿能看';
     $('#ghost').textContent = l.items.length;
     $('#seen-word').textContent = W.seen;
     $('#back').textContent = book ? '‹ 全部书单' : '‹ 全部榜单';
@@ -749,7 +749,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
             <div class="meta">${esc(meta)}</div>
             ${f.aka ? `<div class="meta">又名：${esc(f.aka)}</div>` : ''}
             ${also ? `<div class="meta">也在：${also}</div>` : ''}
-            ${f.buzz ? `<ul class="buzz">${[f.plat || f.make ? [f.make, f.plat].filter(Boolean).join(' · ') : '', ...f.buzz].filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}${f.yearUnsure ? '<li class="q">首播年份未能确认是 2026 年</li>' : ''}</ul>` : ''}
+            ${l.id === 'sd-ai' && f.ai ? `<ul class="buzz"><li>${esc(f.ai)}</li></ul>` : f.buzz ? `<ul class="buzz">${[f.plat || f.make ? [f.make, f.plat].filter(Boolean).join(' · ') : '', ...f.buzz].filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}${f.yearUnsure ? '<li class="q">首播年份未能确认是 2026 年</li>' : ''}</ul>` : ''}
             ${quote}
           </div>
         </div>
