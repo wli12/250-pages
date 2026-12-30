@@ -418,7 +418,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
   const filmHas = (f, k) => (k === 'any' ? sources().some((x) => !!srcInfo(f, x).direct) : !!(srcById(k) && srcInfo(f, srcById(k)).direct));
   // the IMDb rating a row shows, and sorts by: the ratings file first, then the list's own figure
   const imdbOf = (f, r, l) => (f.is != null ? f.is : l && l.id === 'im' && r && r.score != null ? r.score : f.imdb && f.imdb.score != null ? f.imdb.score : null);
-  const DRAMA_SORTS = { db: ['按豆瓣评分', (f) => f.ds], dbvotes: ['按豆瓣评分人数', (f) => f.votes || null], date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] }; // titles without the figure come last
+  const DRAMA_SORTS = { db: ['按豆瓣评分', (f) => f.ds], date: ['按上线时间', (f) => (f.date ? Number(f.date.slice(0, 4)) * 12 + Number(f.date.slice(5, 7)) : f.year ? f.year * 12 : null)] }; // titles without the figure come last
   // [label, value, fallback]: a title with no value is placed by the fallback's standing among the titles shown
   const SORTS = {
     imdb: ['按 IMDb 评分', (f, r, l) => imdbOf(f, r, l), (f) => f.ds, 'IMDb 评分', '豆瓣评分'],
@@ -687,7 +687,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
     $('#wall').innerHTML = rows.map(({ f, r }) => {
       const m = state.marks[f.id];
       const score = r.score != null ? r.score : f.ds, brand = r.score != null ? l.brand : (f.ds != null ? '豆瓣' : '');
-      const rate = score != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, score * 10)}%"></i></span>${sc(score)}<small>${esc(brand)}${brand === '豆瓣' && f.votes ? ` · ${fmtVotes(f.votes)}人评价` : ''}</small>` : '';
+      const rate = score != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, score * 10)}%"></i></span>${sc(score)}<small>${esc(brand)}${brand === '豆瓣' && f.votes && l.kind !== 'drama' ? ` · ${fmtVotes(f.votes)}人评价` : ''}</small>` : '';
       const note = r.note ? `<span class="note">${esc(r.note)}</span>` : '';
       const quote = f.quote ? `<div class="quote">${esc(f.quote)}${/[。！？!?.…]$/.test(f.quote) ? '' : '。'}</div>` : '';
       const acts = `<span class="acts">
@@ -723,7 +723,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       const imdbScore = imdbOf(f, r, l);
       const star = l.id === 'im' ? imdbScore : (f.ds != null ? f.ds : imdbScore);
       const links = `${star != null ? `<span class="stars" aria-hidden="true"><i style="width:${Math.min(100, star * 10)}%"></i></span>` : ''}`
-        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : l.kind === 'drama' ? ' 暂无评分 <small>评价人数不足</small>' : ''}${f.votes ? ` <small>${fmtVotes(f.votes)}人${l.kind === 'drama' ? '评分' : ''}</small>` : l.kind === 'drama' && f.ds != null ? ' <small>人数暂缺</small>' : ''} ↗</a>`
+        + (f.did ? `<a class="ext" href="https://movie.douban.com/subject/${esc(f.did)}/" target="_blank" rel="noopener">豆瓣${f.ds != null ? ` <b>${sc(f.ds)}</b>` : l.kind === 'drama' ? ' 暂无评分' : ''}${f.votes && l.kind !== 'drama' ? ` <small>${fmtVotes(f.votes)}人</small>` : ''} ↗</a>`
           : l.kind === 'drama' ? '<span class="ext none">无豆瓣评分</span>' : '') // every short drama says where it stands on Douban
         + (l.kind === 'drama' || (l.kind === 'tv' && !f.tt) ? '' : `<a class="ext" href="${imdbUrl}" target="_blank" rel="noopener">IMDb${imdbScore != null ? ` <b>${sc(imdbScore)}</b>` : ''}${f.iv ? ` <small>${fmtVotes(f.iv)}人</small>` : ''} ↗</a>`);
       const meta = [f.date ? `${f.date.slice(0, 4)} 年 ${Number(f.date.slice(5, 7))} 月${f.dateApprox ? '前后' : ''}上线` : f.year, f.ep ? `${f.ep} 集` : '', f.min ? `${f.ep ? '单集 ' : ''}${f.min} 分钟` : '', f.region, f.genre, f.dir, f.cast].filter(Boolean).join(' / ');
@@ -796,7 +796,7 @@ textarea { min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospa
       <div class="sub">${esc(sub)}</div>
       ${f.quote ? `<div class="quote">${esc(f.quote)}${/[。！？!?.…]$/.test(f.quote) ? '' : '。'}</div>` : ''}
       ${f.aka ? `<div class="sub">又名：${esc(f.aka)}</div>` : ''}
-      ${f.votes ? `<div class="sub">豆瓣 ${fmtVotes(f.votes)}人评价</div>` : ''}
+      ${f.votes && !/^[sx]/.test(f.id) ? `<div class="sub">豆瓣 ${fmtVotes(f.votes)}人评价</div>` : ''}
       <div class="ranks">${ranks.join('')}</div>
       ${inLists ? `<div class="sub">所在榜单：${inLists}</div>` : ''}
       <div class="marks">
